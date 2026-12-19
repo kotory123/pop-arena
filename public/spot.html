@@ -764,8 +764,10 @@
     const rng = mulberry32(seed ^ 0x51ed27), R = (a, b) => a + rng() * (b - a);
     const diffs = [];
     const rMin = [20, 18, 16, 14, 12][level], rMax = [28, 25, 22, 19, 17][level];
-    const lo = [15, 14, 12, 11, 10][level], hi = [48, 42, 38, 34, 30][level];
-    const OPS = ['patch', 'patch', 'patch', 'add', 'add', 'hue', 'hue', 'tone', 'flip', 'stretch', 'stretch'];
+    // 난이도 '상': 너무 안 보이는 것(평균 변화량 하한)과 너무 티 나는 것(상한)을 모두 걸러낸다
+    const lo = [22, 21, 20, 19, 18][level], hi = [46, 43, 40, 38, 36][level];
+    // 명암(밝기) 변화는 쓰지 않고, 추가 · 삭제 · 색 · 모양만 쓴다
+    const OPS = ['patch', 'patch', 'patch', 'add', 'add', 'add', 'hue', 'hue', 'stretch', 'stretch', 'flip'];
     const smooth = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
     let tries = 0;
     while (diffs.length < DIFFS && tries++ < 700) {
@@ -787,10 +789,9 @@
         donor = ca.getImageData(dx, dy, sz, sz).data;
       }
       const ang = (rng() < 0.5 ? 1 : -1) * R(1.6, 2.6), cs = Math.cos(ang), sn = Math.sin(ang);
-      const tone = (rng() < 0.5 ? 1 : -1) * R(26, 36);
       const zoom = rng() < 0.6 ? 1.32 : 0.78;
       const out = cb.createImageData(sz, sz), d = out.data;
-      let diffSum = 0, cnt = 0;
+      let diffSum = 0, cnt = 0, lumSum = 0, changed = 0;
       for (let yy = 0; yy < sz; yy++) for (let xx = 0; xx < sz; xx++) {
         const i = (yy * sz + xx) * 4, dd = Math.hypot(xx - half, yy - half) / half;
         d[i] = o[i]; d[i + 1] = o[i + 1]; d[i + 2] = o[i + 2]; d[i + 3] = 255;
@@ -799,17 +800,21 @@
         let nr = o[i], ng = o[i + 1], nb = o[i + 2];
         if (donor) { nr = donor[i]; ng = donor[i + 1]; nb = donor[i + 2]; }
         else if (op === 'hue') {
+          // 색이 있는 물건 부분만 색을 바꾼다 (회색 벽 · 하늘은 그대로 → 동그란 얼룩이 생기지 않음)
+          const mx = Math.max(nr, ng, nb), mn = Math.min(nr, ng, nb), sat = mx ? (mx - mn) / mx : 0, w = smooth(0.2, 0.42, sat);
           const Y = 0.299 * nr + 0.587 * ng + 0.114 * nb, I0 = 0.596 * nr - 0.274 * ng - 0.322 * nb, Q0 = 0.211 * nr - 0.523 * ng + 0.312 * nb;
           const I1 = I0 * cs - Q0 * sn, Q1 = I0 * sn + Q0 * cs;
-          nr = Y + 0.956 * I1 + 0.621 * Q1; ng = Y - 0.272 * I1 - 0.647 * Q1; nb = Y - 1.106 * I1 + 1.703 * Q1;
-        } else if (op === 'tone') { nr += tone; ng += tone; nb += tone * 0.8; }
+          nr = o[i] + (Y + 0.956 * I1 + 0.621 * Q1 - o[i]) * w; ng = o[i + 1] + (Y - 0.272 * I1 - 0.647 * Q1 - o[i + 1]) * w; nb = o[i + 2] + (Y - 1.106 * I1 + 1.703 * Q1 - o[i + 2]) * w;
+        }
         else if (op === 'flip') { const j = (yy * sz + (sz - 1 - xx)) * 4; nr = o[j]; ng = o[j + 1]; nb = o[j + 2]; }
         else if (op === 'stretch') { const sx = Math.round(half + (xx - half) / zoom), sy = Math.round(half + (yy - half) / zoom); if (sx >= 0 && sy >= 0 && sx < sz && sy < sz) { const j = (sy * sz + sx) * 4; nr = o[j]; ng = o[j + 1]; nb = o[j + 2]; } }
         d[i] = o[i] + (nr - o[i]) * a; d[i + 1] = o[i + 1] + (ng - o[i + 1]) * a; d[i + 2] = o[i + 2] + (nb - o[i + 2]) * a;
-        if (dd < 0.7) { diffSum += Math.abs(d[i] - o[i]) + Math.abs(d[i + 1] - o[i + 1]) + Math.abs(d[i + 2] - o[i + 2]); cnt++; }
+        if (dd < 0.7) { const df = Math.abs(d[i] - o[i]) + Math.abs(d[i + 1] - o[i + 1]) + Math.abs(d[i + 2] - o[i + 2]); diffSum += df; cnt++; if (df > 45) changed++; lumSum += (d[i] - o[i]) * 0.299 + (d[i + 1] - o[i + 1]) * 0.587 + (d[i + 2] - o[i + 2]) * 0.114; }
       }
       const avg = diffSum / Math.max(1, cnt) / 3;
       if (avg < lo || avg > hi) continue; // 안 보이거나, 너무 티 나면 다른 곳으로
+      if (changed / Math.max(1, cnt) < 0.12) continue; // 바뀐 픽셀이 너무 적으면 힌트로 봐도 모르니 버린다
+      if (Math.abs(lumSum / Math.max(1, cnt)) > 26) continue; // 통째로 밝아지거나 어두워진 것(명암 얼룩)은 버린다
       cb.putImageData(out, px, py);
       diffs.push({ x, y, r: r + 8, ring: r * 0.85, found: false });
     }

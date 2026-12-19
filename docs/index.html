@@ -16,11 +16,11 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; min-width: 0; }
   html, body { margin: 0; height: 100%; }
-  body { background: #9fe3ff; color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; overflow: hidden; user-select: none; touch-action: manipulation; }
+  body { background: #141a55; color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; overflow: hidden; user-select: none; touch-action: manipulation; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   #bgArt { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
   #app { position: relative; z-index: 1; }
-  .chip, #mission, .op, .slot, .iconbtn { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 18px rgba(60,50,140,.15); }
+  .chip, #mission, .slot, .iconbtn { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 18px rgba(60,50,140,.15); }
 </style>
 </head>
 <body>
@@ -58,7 +58,7 @@
 <style>
   main { display: grid; grid-template-columns: 230px minmax(0, 1fr) 230px; gap: 12px; min-height: 0; }
   .side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.op { position: relative; background: rgba(255,255,255,.5); border: 2px solid rgba(255,255,255,.9); border-radius: 18px; padding: 8px 8px 6px; display: flex; flex-direction: column; gap: 0; flex: 1; min-height: 0; max-height: 270px; transition: border-color .2s, background .2s; }
+.op { position: relative; background: none; border: none; box-shadow: none; border-radius: 18px; padding: 8px 8px 6px; display: flex; flex-direction: column; gap: 0; flex: 1; min-height: 0; max-height: 270px; transition: border-color .2s, background .2s; }
   .op .who { display: flex; align-items: flex-end; gap: 4px; margin-top: -30px; position: relative; z-index: 2; pointer-events: none; }
   .op canvas.mas { width: 92px; height: 92px; flex: none; background: none; border-radius: 0; filter: drop-shadow(0 4px 6px rgba(40,30,100,.25)); }
   .op .meta { flex: 1; min-width: 0; padding: 34px 0 4px; }
@@ -66,27 +66,27 @@
   .me-card { margin-top: auto; text-align: center; position: relative; }
   .me-card canvas { width: 180px; height: 180px; display: block; margin: 0 auto -6px; filter: drop-shadow(0 8px 10px rgba(40,30,100,.3)); }
   .me-name { display: inline-block; background: var(--accent); color: #fff; font-weight: 900; border-radius: 999px; padding: 4px 14px; box-shadow: 0 3px 0 #2f55d4; }
-  .op.lead { border-color: var(--gold); }
+  .op.lead .nm { color: #ffe14d; }
   .op.targetable { cursor: pointer; border-color: var(--danger); animation: tb .8s infinite; }
   @keyframes tb { 50% { background: #ffe1e7; } }
   .op .top { display: flex; align-items: center; gap: 6px; }
   .op .rk { width: 22px; height: 22px; border-radius: 7px; background: var(--panel2); display: grid; place-items: center; font-weight: 900; font-size: 12px; color: var(--dim); flex: none; }
   .op.lead .rk { background: var(--gold); color: #fff; }
-  .op .nm { font-weight: 800; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .op .ai { font-size: 9px; color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; flex: none; }
+  .op .nm { font-weight: 900; font-size: 14px; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .op .ai { font-size: 9px; color: rgba(220,230,255,.85); border: 1px solid rgba(255,255,255,.4); border-radius: 4px; padding: 0 3px; flex: none; }
   .op .sc { font-weight: 900; font-size: 20px; font-variant-numeric: tabular-nums; color: #3a2f8a; text-shadow: 0 2px 0 #fff; }
   .op .cv { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; }
   .op canvas { display: block; max-width: 100%; max-height: 100%; border-radius: 8px; background: rgba(30,40,100,.55); }
   .op .stamp { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; font-weight: 900; font-size: 26px; letter-spacing: 2px; color: #fff; text-shadow: 0 0 0 #000, 0 3px 0 #10a56a, 0 0 14px rgba(0,0,0,.5); transform: rotate(-12deg); }
   .op.done .stamp { display: flex; }
-  .op .sc { font-family: 'Black Han Sans', system-ui, sans-serif !important; color: #ff2a3d !important; -webkit-text-stroke: 1.5px #fff; paint-order: stroke fill; text-shadow: 0 3px 0 #8a0f1c !important; font-weight: 400 !important; font-size: 24px !important; letter-spacing: .5px; }
+  .op .sc { font-family: 'Black Han Sans', system-ui, sans-serif !important; color: #ff2a3d !important; -webkit-text-stroke: 1.5px #fff; paint-order: stroke fill; text-shadow: 0 3px 0 #8a0f1c !important; font-weight: 400 !important; font-size: 34px !important; letter-spacing: .5px; }
   .op.fin .cv { display: none; }
   .op.fin .who { flex-direction: column; align-items: center; margin-top: 0; flex: 1; justify-content: center; }
   .op.fin canvas.mas { width: min(128px, 100%); height: auto; aspect-ratio: 1; margin-top: 14px; }
   .op.fin .info { display: none !important; }
   .op.fin .meta { padding: 0; text-align: center; width: 100%; }
   .op.fin .top { justify-content: center; }
-  .op.fin .sc { font-size: 38px !important; -webkit-text-stroke: 2px #fff; line-height: 1; }
+  .op.fin .sc { font-size: 54px !important; -webkit-text-stroke: 2px #fff; line-height: 1; }
   .op.fin .info { justify-content: center; }
   .op .ribbon { display: none; position: absolute; left: 50%; top: 22px; transform: translate(-50%, -50%) rotate(-8deg); z-index: 4; pointer-events: none;
     font-family: 'Black Han Sans', system-ui, sans-serif; font-size: 20px; letter-spacing: 2px; color: #fff; padding: 1px 14px; border-radius: 6px;
@@ -94,7 +94,7 @@
   .op.fin .ribbon { display: block; }
   @keyframes ribPop { from { transform: translate(-50%, -50%) rotate(-8deg) scale(2.4); opacity: 0; } }
   @media (max-width: 900px) {
-    .op.fin canvas.mas { width: 46px; } .op.fin .sc { font-size: 15px !important; -webkit-text-stroke: 1px #fff; } .op .sc { font-size: 14px !important; -webkit-text-stroke: 1px #fff; }
+    .op.fin canvas.mas { width: 46px; } .op.fin .sc { font-size: 19px !important; -webkit-text-stroke: 1px #fff; } .op .sc { font-size: 18px !important; -webkit-text-stroke: 1px #fff; }
     .op .ribbon { font-size: 10px; padding: 0 5px; letter-spacing: 0; top: 10px; } .op.fin canvas.mas { margin-top: 10px; }
   }
   #meFin { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 6; pointer-events: none; background: radial-gradient(circle, rgba(255,255,255,.55), rgba(255,255,255,0) 65%); }
@@ -114,14 +114,15 @@
     -webkit-text-stroke: 3px #2b1a6a; filter: drop-shadow(0 8px 0 #2b1a6a) drop-shadow(0 0 26px rgba(255,255,255,.9)); }
   #finale.show { display: block; animation: finSlam .7s cubic-bezier(.2,1.6,.35,1) both; }
   @keyframes finSlam { 0% { transform: translateY(-50%) scale(3.2) rotate(-6deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: translateY(-50%) scale(1) rotate(-3deg); } }
-  .op .info { font-size: 11px; color: var(--dim); display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .op .info { font-size: 11px; color: rgba(220,230,255,.85); display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
   .tag { font-size: 10px; font-weight: 800; border-radius: 5px; padding: 0 5px; color: #0d0f16; }
   .tag.blind { background: #b9a2ff; } .tag.freeze { background: var(--ice); } .tag.shield { background: #7ee0a8; }
   #stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; }
   canvas#board { display: block; border-radius: 18px; background: linear-gradient(180deg, rgba(40,50,130,.42), rgba(30,30,90,.55)); box-shadow: 0 0 0 4px rgba(255,255,255,.85), 0 0 0 7px rgba(110,140,255,.35), 0 24px 60px rgba(40,30,120,.35); touch-action: none; cursor: pointer; }
   #banner { position: absolute; left: 50%; top: 42%; transform: translate(-50%,-50%); font-size: 30px; font-weight: 900; color: #fff; text-shadow: 0 3px 0 #3d5bd9, 0 4px 20px rgba(0,0,0,.6); pointer-events: none; opacity: 0; transition: opacity .2s; white-space: nowrap; text-align: center; }
   #banner.show { opacity: 1; }
-  .op.target { border-color: #ff3b4f; box-shadow: 0 0 0 2px rgba(255,59,79,.45), 0 0 24px rgba(255,59,79,.25); }
+  .op.target .cv canvas { box-shadow: 0 0 0 3px #ff3b4f, 0 0 22px rgba(255,59,79,.6); }
+  .op.target canvas.mas { filter: drop-shadow(0 0 8px rgba(255,59,79,.9)); }
   .op .tg { display: none; font-size: 9px; font-weight: 900; color: #fff; background: #ff3b4f; border-radius: 4px; padding: 0 4px; flex: none; }
   .op.target .tg { display: inline-block; }
   #lines { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; overflow: visible; }
@@ -139,7 +140,7 @@
     .side { flex-direction: row; gap: 5px; }
     #sideR { display: none; }
     #sideL { display: grid; grid-template-columns: repeat(var(--ops, 5), minmax(0, 1fr)); gap: 5px; }
-    .op { padding: 4px; gap: 2px; max-height: none; border-radius: 10px; }
+    .op { padding: 4px; gap: 2px; max-height: none; border-radius: 10px; background: rgba(10,14,60,.35); }
     .op .rk, .op .ai, .op .info, .me-card { display: none; }
     .op .who { margin-top: -14px; } .op canvas.mas { width: 34px; height: 34px; } .op .meta { padding: 14px 0 0; }
     .op .top { flex-direction: column; align-items: flex-start; gap: 0; }
@@ -164,7 +165,7 @@
     <div id="stage">
       <canvas id="board" aria-label="내 게임 판"></canvas>
       <div id="banner"></div>
-      <div id="meFin"><div class="ribbon2">CLEAR!</div><canvas width="600" height="600"></canvas><div class="nm"></div><div class="score-red">0</div></div>
+      <div id="meFin"><div class="ribbon2">FINISH</div><canvas width="600" height="600"></canvas><div class="nm"></div><div class="score-red">0</div></div>
       <div id="finale"></div>
 
     </div>
@@ -843,8 +844,8 @@
   function drawMeFin(t) {
     const box = $('meFin'), on = !!me && (me.done || state === 'end' || state === 'wait') && players.length > 0;
     if (box.classList.contains('show') !== on) {
-      box.classList.toggle('show', on);
-      if (on) { box.querySelector('.nm').textContent = me.name; box.querySelector('.ribbon2').textContent = me.done && me.left === 0 ? 'PERFECT!' : me.done ? 'CLEAR!' : 'TIME UP'; box.querySelector('.ribbon2').style.animation = 'none'; void box.offsetWidth; box.querySelector('.ribbon2').style.animation = ''; }
+      box.classList.toggle('show', on); $('banner').style.visibility = on ? 'hidden' : '';
+      if (on) { box.querySelector('.nm').textContent = me.name; box.querySelector('.ribbon2').textContent = me.done && me.left === 0 ? 'PERFECT!' : 'FINISH'; box.querySelector('.ribbon2').style.animation = 'none'; void box.offsetWidth; box.querySelector('.ribbon2').style.animation = ''; }
     }
     if (!on) return;
     box.classList.toggle('over', state !== 'play');
@@ -925,7 +926,7 @@
     const myRank = ranked.indexOf(me) + 1;
     const best = Number(store.get('pa_best', '0')) || 0;
     if (me.score > best) store.set('pa_best', String(me.score));
-    showFinale(players.every((q) => q.done) ? 'ALL CLEAR' : 'TIME UP!');
+    showFinale('FINISH');
     renderOpponents();
     showResults(players.map((p) => ({ name: p.name, avatar: p.avatar, score: p.score, left: p.left, done: p.done, isMe: p === me })),
       '내 점수: 덩어리 ' + me.popScore.toLocaleString() + ' + 마무리 ' + me.bonus.toLocaleString() + ' · 최대 덩어리 ' + me.best + '개' + (me.done ? '' : ' · 시간 초과로 마무리 점수 없음'), 3400);
@@ -1099,7 +1100,7 @@
     state = 'end'; Music.stop();
     $('againBtn').style.display = 'none'; $('menuBtn').style.display = 'none'; $('toLobbyBtn').style.display = '';
     for (const r of results) { const p = byNet(r.id); if (p) { p.score = r.score; p.left = r.left; p.done = p.done || r.done; } }
-    showFinale(results.every((r) => r.done) ? 'ALL CLEAR' : 'TIME UP!');
+    showFinale('FINISH');
     renderOpponents();
     showResults(results.map((r) => ({ name: r.name, avatar: (r.avatar | 0) % 8, score: r.score, left: r.left, done: r.done, isMe: r.id === Net.id })),
       '내 점수: 덩어리 ' + me.popScore.toLocaleString() + ' + 마무리 ' + me.bonus.toLocaleString() + ' · 최대 덩어리 ' + me.best + '개', 3400);
@@ -1424,7 +1425,7 @@
     ops.forEach((p, i) => {
       const el = document.createElement('div');
       el.className = 'op'; el.tabIndex = 0;
-      el.innerHTML = '<div class="cv"><canvas></canvas><div class="stamp">CLEAR</div></div><div class="ribbon">CLEAR!</div><div class="who"><canvas class="mas" width="200" height="200"></canvas><div class="meta"><div class="top"><span class="rk"></span><span class="nm"></span><span class="ai">AI</span><span class="tg">타겟</span></div><div class="sc">0</div><div class="info"></div></div></div>';
+      el.innerHTML = '<div class="cv"><canvas></canvas><div class="stamp">CLEAR</div></div><div class="ribbon">FINISH</div><div class="who"><canvas class="mas" width="200" height="200"></canvas><div class="meta"><div class="top"><span class="rk"></span><span class="nm"></span><span class="ai">AI</span><span class="tg">타겟</span></div><div class="sc">0</div><div class="info"></div></div></div>';
       el.querySelector('.nm').textContent = p.name;
       if (!p.isBot) el.querySelector('.ai').style.display = 'none';
       el.addEventListener('click', () => onOpponentClick(p));
@@ -1449,7 +1450,7 @@
       p.el.classList.toggle('done', p.done);
       const fin = p.done || state === 'end' || state === 'wait';
       p.el.classList.toggle('fin', fin);
-      p.el.querySelector('.ribbon').textContent = p.done && p.left === 0 ? 'PERFECT!' : p.done ? 'CLEAR!' : 'TIME UP';
+      p.el.querySelector('.ribbon').textContent = p.done && p.left === 0 ? 'PERFECT!' : 'FINISH';
       p.el.classList.toggle('target', p === target && state === 'play');
 
       p.el.querySelector('.rk').textContent = rank;
@@ -1713,13 +1714,13 @@
     const u = Math.min(W, H) / 900 * isl.s, x = isl.x * W, y = isl.y * H + Math.sin(t * 0.6 + isl.ph) * 10 * u;
     c.save(); c.translate(x, y); c.scale(u, u);
     // 아래쪽 바위
-    const rock = c.createLinearGradient(0, 0, 0, 150); rock.addColorStop(0, '#b98bff'); rock.addColorStop(1, '#5a4bb8');
+    const rock = c.createLinearGradient(0, 0, 0, 150); rock.addColorStop(0, '#4a3596'); rock.addColorStop(1, '#1c1650');
     c.fillStyle = rock; c.beginPath(); c.moveTo(-120, 0); c.quadraticCurveTo(-90, 70, -30, 120); c.lineTo(0, 165); c.lineTo(30, 115); c.quadraticCurveTo(95, 60, 120, 0); c.closePath(); c.fill();
     c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.moveTo(-120, 0); c.quadraticCurveTo(-90, 70, -30, 120); c.lineTo(-20, 60); c.closePath(); c.fill();
     // 잔디 윗면
-    const grass = c.createLinearGradient(0, -20, 0, 20); grass.addColorStop(0, '#9dff9a'); grass.addColorStop(1, '#3fcf7a');
+    const grass = c.createLinearGradient(0, -20, 0, 20); grass.addColorStop(0, '#3fa58a'); grass.addColorStop(1, '#1e6b5c');
     c.fillStyle = grass; c.beginPath(); c.ellipse(0, 0, 128, 26, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#2fb36a'; for (let i = -5; i <= 5; i++) { c.beginPath(); c.ellipse(i * 22, 18, 12, 9, 0, 0, Math.PI); c.fill(); }
+    c.fillStyle = '#185a4c'; for (let i = -5; i <= 5; i++) { c.beginPath(); c.ellipse(i * 22, 18, 12, 9, 0, 0, Math.PI); c.fill(); }
     // 크리스털 무리
     crystal(-40, 4, 110, 26, isl.hue[0], isl.hue[1]);
     crystal(-2, 8, 70, 18, isl.hue[1], isl.hue[0]);
@@ -1737,20 +1738,23 @@
     still = document.createElement('canvas'); still.width = W * d; still.height = H * d;
     const s = still.getContext('2d'); s.scale(d, d);
     const sky = s.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#6fc8ff'); sky.addColorStop(0.45, '#b6ecff'); sky.addColorStop(0.8, '#ffe2f2'); sky.addColorStop(1, '#ffd2e6');
+    sky.addColorStop(0, '#0d0f3a'); sky.addColorStop(0.45, '#1c2673'); sky.addColorStop(0.8, '#2b5fb4'); sky.addColorStop(1, '#3fb8d6');
     s.fillStyle = sky; s.fillRect(0, 0, W, H);
-    const sun = s.createRadialGradient(W * 0.78, H * 0.1, 0, W * 0.78, H * 0.1, Math.max(W, H) * 0.45);
-    sun.addColorStop(0, 'rgba(255,250,210,.95)'); sun.addColorStop(0.25, 'rgba(255,240,190,.45)'); sun.addColorStop(1, 'rgba(255,240,190,0)');
+    const sun = s.createRadialGradient(W * 0.5, H * 1.05, 0, W * 0.5, H * 1.05, Math.max(W, H) * 0.7);
+    sun.addColorStop(0, 'rgba(110,240,255,.55)'); sun.addColorStop(0.4, 'rgba(80,160,255,.18)'); sun.addColorStop(1, 'rgba(80,160,255,0)');
     s.fillStyle = sun; s.fillRect(0, 0, W, H);
+    // 별
+    let sa = 777; const sr = () => { sa = (sa * 1664525 + 1013904223) >>> 0; return sa / 4294967296; };
+    for (let i = 0; i < 160; i++) { const x = sr() * W, y = sr() * H * 0.75, r = sr() * 1.4 + 0.3; s.fillStyle = 'rgba(255,255,255,' + (0.25 + sr() * 0.65) + ')'; s.beginPath(); s.arc(x, y, r, 0, Math.PI * 2); s.fill(); }
     // 먼 산
-    const hills = [['rgba(150,170,255,.45)', 0.72, 60, 0.004], ['rgba(190,150,255,.4)', 0.8, 45, 0.006], ['rgba(255,170,215,.45)', 0.88, 35, 0.009]];
+    const hills = [['rgba(40,36,120,.75)', 0.72, 60, 0.004], ['rgba(58,40,140,.7)', 0.8, 45, 0.006], ['rgba(84,46,150,.7)', 0.88, 35, 0.009]];
     for (const [col, base, amp, f] of hills) {
       s.fillStyle = col; s.beginPath(); s.moveTo(0, H);
       for (let x = 0; x <= W; x += 8) s.lineTo(x, H * base - Math.sin(x * f) * amp - Math.sin(x * f * 2.3 + 1) * amp * 0.4);
       s.lineTo(W, H); s.closePath(); s.fill();
     }
     // 구름 바다 (아래)
-    s.fillStyle = 'rgba(255,255,255,.9)';
+    s.fillStyle = 'rgba(60,70,170,.85)';
     for (let x = -40; x < W + 80; x += 70) { const r = 50 + ((x * 37) % 40); s.beginPath(); s.arc(x, H + 10 - ((x * 13) % 25), r, 0, Math.PI * 2); s.fill(); }
   }
 
@@ -1764,12 +1768,12 @@
     if (ms - last < 33) return; // 30fps면 충분
     last = ms; const t = reduce ? 0 : ms / 1000;
     c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(still, 0, 0); c.setTransform(d, 0, 0, d, 0, 0);
-    for (const cl of clouds) { const x = ((cl.x + t * cl.v) % 1.3) * W - W * 0.15; cloud(x, cl.y * H, cl.s * Math.min(W, H) / 800, 0.75); }
+    for (const cl of clouds) { const x = ((cl.x + t * cl.v) % 1.3) * W - W * 0.15; cloud(x, cl.y * H, cl.s * Math.min(W, H) / 800, 0.1); }
     for (const isl of islands) island(isl, t);
     for (const b of bubbles) {
       const y = H - ((b.y + t * b.v) % 1.1) * H, x = b.x * W + Math.sin(t + b.w) * 14;
-      c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, b.r, 0, Math.PI * 2); c.stroke();
-      c.fillStyle = 'rgba(255,255,255,.18)'; c.fill();
+      c.strokeStyle = 'rgba(170,220,255,.35)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, b.r, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = 'rgba(170,220,255,.08)'; c.fill();
       c.fillStyle = 'rgba(255,255,255,.8)'; c.beginPath(); c.arc(x - b.r * 0.35, y - b.r * 0.35, b.r * 0.22, 0, Math.PI * 2); c.fill();
     }
   }
