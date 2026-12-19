@@ -73,8 +73,9 @@
   @keyframes ribPop { from { transform: translate(-50%, -50%) rotate(-10deg) scale(2.4); opacity: 0; } }
 
   #center { display: flex; flex-direction: column; min-height: 0; }
-  #pics { flex: 1; min-height: 0; display: flex; gap: 6px; align-items: center; justify-content: center; position: relative; }
-  .pic { position: relative; flex: none; width: 300px; height: 480px; border-radius: 8px; overflow: hidden; background: #fff; border: 4px solid #fff; box-shadow: 0 10px 28px rgba(40,30,100,.28); cursor: crosshair; }
+  #pics { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+  main > * { min-height: 0; } main { overflow: hidden; }
+  .pic { position: absolute; left: 0; top: 0; width: 300px; height: 480px; border-radius: 8px; overflow: hidden; background: #fff; border: 4px solid #fff; box-shadow: 0 10px 28px rgba(40,30,100,.28); cursor: crosshair; }
   .pic canvas { width: 100%; height: 100%; display: block; }
   @supports not (aspect-ratio: 5 / 8) { .pic { width: 48%; } }
   .pic .lab { position: absolute; left: 10px; top: 8px; font-family: var(--red-score); color: #fff; font-size: 15px; background: rgba(43,36,87,.55); padding: 1px 10px; border-radius: 99px; pointer-events: none; }
@@ -151,8 +152,8 @@
     <div class="side" id="sideL"></div>
     <div id="center">
       <div id="pics">
-        <div class="pic" id="picA"><canvas id="cvA" width="900" height="1200"></canvas><span class="lab">그림 1</span></div>
-        <div class="pic" id="picB"><canvas id="cvB" width="900" height="1200"></canvas><span class="lab">그림 2</span></div>
+        <div class="pic" id="picA"><canvas id="cvA" width="900" height="1440"></canvas><span class="lab">그림 1</span></div>
+        <div class="pic" id="picB"><canvas id="cvB" width="900" height="1440"></canvas><span class="lab">그림 2</span></div>
         <div id="banner"></div>
       </div>
     </div>
@@ -749,48 +750,68 @@
       img.src = src;
     });
   }
+  // 사진에 '조금씩' 다른 곳을 만든다: 디테일을 지우거나 옮겨 붙이기, 색만 바꾸기, 모양을 살짝 늘이거나 뒤집기.
+  // 주변 질감을 그대로 가져와 경계가 부드럽게 섞이게 하고, 변화량이 너무 약하거나 너무 강한 곳은 버린다.
   function photoStage(img, seed, level) {
     const W = IW * S, H = IH * S;
     const A = document.createElement('canvas'); A.width = W; A.height = H;
     const ca = A.getContext('2d');
     const k = Math.max(W / img.width, H / img.height), dw = img.width * k, dh = img.height * k;
     ca.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
-    let base;
-    try { base = ca.getImageData(0, 0, W, H); } catch (e) { return null; } // 외부 사진이 막히면 일러스트로 대체
+    try { ca.getImageData(0, 0, 1, 1); } catch (e) { return null; } // 외부 사진이 막히면 대체
     const B = document.createElement('canvas'); B.width = W; B.height = H;
-    const cb = B.getContext('2d'); cb.putImageData(base, 0, 0);
+    const cb = B.getContext('2d'); cb.drawImage(A, 0, 0);
     const rng = mulberry32(seed ^ 0x51ed27), R = (a, b) => a + rng() * (b - a);
     const diffs = [];
-    const rMin = [26, 23, 20, 17, 15][level], rMax = [36, 32, 28, 24, 21][level], thresh = [36, 32, 28, 24, 22][level];
+    const rMin = [20, 18, 16, 14, 12][level], rMax = [28, 25, 22, 19, 17][level];
+    const lo = [15, 14, 12, 11, 10][level], hi = [48, 42, 38, 34, 30][level];
+    const OPS = ['patch', 'patch', 'patch', 'add', 'add', 'hue', 'hue', 'tone', 'flip', 'stretch', 'stretch'];
+    const smooth = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
     let tries = 0;
-    while (diffs.length < DIFFS && tries++ < 400) {
-      const r = R(rMin, rMax), x = R(r + 12, IW - r - 12), y = R(r + 12, IH - r - 12);
-      if (diffs.some((d) => Math.hypot(d.x - x, d.y - y) < r + d.r + 24)) continue;
-      const px = Math.round((x - r) * S), py = Math.round((y - r) * S), sz = Math.round(r * 2 * S);
-      const src = cb.getImageData(px, py, sz, sz), orig = ca.getImageData(px, py, sz, sz), d = src.data, o = orig.data;
-      const ops = ['hue', 'clone', 'clone', 'mirror', 'bright', 'erase'];
-      const op = ops[Math.floor(rng() * ops.length)];
+    while (diffs.length < DIFFS && tries++ < 700) {
+      const r = R(rMin, rMax), x = R(r + 10, IW - r - 10), y = R(r + 10, IH - r - 10);
+      if (diffs.some((d) => Math.hypot(d.x - x, d.y - y) < r + d.r + 30)) continue;
+      const px = Math.round((x - r) * S), py = Math.round((y - r) * S), sz = Math.round(r * 2 * S), half = sz / 2;
+      const orig = ca.getImageData(px, py, sz, sz), o = orig.data;
+      // 밋밋한 곳(하늘, 벽)은 건너뛴다: 질감이 있어야 차이가 자연스럽다
+      let sum = 0, sum2 = 0, n = 0;
+      for (let q = 0; q < o.length; q += 16) { const l = o[q] * 0.299 + o[q + 1] * 0.587 + o[q + 2] * 0.114; sum += l; sum2 += l * l; n++; }
+      const std = Math.sqrt(Math.max(0, sum2 / n - (sum / n) * (sum / n)));
+      if (std < 16) continue;
+      const op = OPS[Math.floor(rng() * OPS.length)];
       let donor = null;
-      if (op === 'clone') { const ang = rng() * 7, dist = r * R(2.4, 3.6); let dx = Math.round((x + Math.cos(ang) * dist - r) * S), dy = Math.round((y + Math.sin(ang) * dist - r) * S); dx = Math.max(0, Math.min(W - sz, dx)); dy = Math.max(0, Math.min(H - sz, dy)); donor = ca.getImageData(dx, dy, sz, sz).data; }
-      let ring = null;
-      if (op === 'erase') { ring = [0, 0, 0]; let n = 0; for (let yy = 0; yy < sz; yy++) for (let xx = 0; xx < sz; xx++) { const dd = Math.hypot(xx - sz / 2, yy - sz / 2); if (dd > sz / 2 - 3 && dd < sz / 2) { const i = (yy * sz + xx) * 4; ring[0] += o[i]; ring[1] += o[i + 1]; ring[2] += o[i + 2]; n++; } } ring = ring.map((v) => v / Math.max(1, n)); }
-      const bright = rng() < 0.5 ? 70 : -70;
+      if (op === 'patch' || op === 'add') {
+        const ang = rng() * Math.PI * 2, dist = r * (op === 'patch' ? R(1.5, 2.2) : R(3, 5));
+        let dx = Math.round((x + Math.cos(ang) * dist - r) * S), dy = Math.round((y + Math.sin(ang) * dist - r) * S);
+        dx = Math.max(0, Math.min(W - sz, dx)); dy = Math.max(0, Math.min(H - sz, dy));
+        donor = ca.getImageData(dx, dy, sz, sz).data;
+      }
+      const ang = (rng() < 0.5 ? 1 : -1) * R(1.6, 2.6), cs = Math.cos(ang), sn = Math.sin(ang);
+      const tone = (rng() < 0.5 ? 1 : -1) * R(26, 36);
+      const zoom = rng() < 0.6 ? 1.32 : 0.78;
+      const out = cb.createImageData(sz, sz), d = out.data;
       let diffSum = 0, cnt = 0;
       for (let yy = 0; yy < sz; yy++) for (let xx = 0; xx < sz; xx++) {
-        const dd = Math.hypot(xx - sz / 2, yy - sz / 2) / (sz / 2); if (dd >= 1) continue;
-        const a = dd < 0.8 ? 1 : (1 - dd) / 0.2, i = (yy * sz + xx) * 4;
+        const i = (yy * sz + xx) * 4, dd = Math.hypot(xx - half, yy - half) / half;
+        d[i] = o[i]; d[i + 1] = o[i + 1]; d[i + 2] = o[i + 2]; d[i + 3] = 255;
+        if (dd >= 1) continue;
+        const a = 1 - smooth(0.5, 1, dd);
         let nr = o[i], ng = o[i + 1], nb = o[i + 2];
-        if (op === 'hue') { nr = o[i + 2]; ng = o[i]; nb = o[i + 1]; }
-        else if (op === 'clone') { nr = donor[i]; ng = donor[i + 1]; nb = donor[i + 2]; }
-        else if (op === 'mirror') { const j = (yy * sz + (sz - 1 - xx)) * 4; nr = o[j]; ng = o[j + 1]; nb = o[j + 2]; }
-        else if (op === 'bright') { nr = o[i] + bright; ng = o[i + 1] + bright; nb = o[i + 2] + bright; }
-        else if (op === 'erase') { nr = ring[0] + (o[i] - ring[0]) * 0.08; ng = ring[1] + (o[i + 1] - ring[1]) * 0.08; nb = ring[2] + (o[i + 2] - ring[2]) * 0.08; }
+        if (donor) { nr = donor[i]; ng = donor[i + 1]; nb = donor[i + 2]; }
+        else if (op === 'hue') {
+          const Y = 0.299 * nr + 0.587 * ng + 0.114 * nb, I0 = 0.596 * nr - 0.274 * ng - 0.322 * nb, Q0 = 0.211 * nr - 0.523 * ng + 0.312 * nb;
+          const I1 = I0 * cs - Q0 * sn, Q1 = I0 * sn + Q0 * cs;
+          nr = Y + 0.956 * I1 + 0.621 * Q1; ng = Y - 0.272 * I1 - 0.647 * Q1; nb = Y - 1.106 * I1 + 1.703 * Q1;
+        } else if (op === 'tone') { nr += tone; ng += tone; nb += tone * 0.8; }
+        else if (op === 'flip') { const j = (yy * sz + (sz - 1 - xx)) * 4; nr = o[j]; ng = o[j + 1]; nb = o[j + 2]; }
+        else if (op === 'stretch') { const sx = Math.round(half + (xx - half) / zoom), sy = Math.round(half + (yy - half) / zoom); if (sx >= 0 && sy >= 0 && sx < sz && sy < sz) { const j = (sy * sz + sx) * 4; nr = o[j]; ng = o[j + 1]; nb = o[j + 2]; } }
         d[i] = o[i] + (nr - o[i]) * a; d[i + 1] = o[i + 1] + (ng - o[i + 1]) * a; d[i + 2] = o[i + 2] + (nb - o[i + 2]) * a;
-        diffSum += Math.abs(d[i] - o[i]) + Math.abs(d[i + 1] - o[i + 1]) + Math.abs(d[i + 2] - o[i + 2]); cnt++;
+        if (dd < 0.7) { diffSum += Math.abs(d[i] - o[i]) + Math.abs(d[i + 1] - o[i + 1]) + Math.abs(d[i + 2] - o[i + 2]); cnt++; }
       }
-      if (diffSum / Math.max(1, cnt) / 3 < thresh) continue; // 티가 안 나면 다른 곳으로
-      cb.putImageData(src, px, py);
-      diffs.push({ x, y, r: r + 8, ring: r, found: false });
+      const avg = diffSum / Math.max(1, cnt) / 3;
+      if (avg < lo || avg > hi) continue; // 안 보이거나, 너무 티 나면 다른 곳으로
+      cb.putImageData(out, px, py);
+      diffs.push({ x, y, r: r + 8, ring: r * 0.85, found: false });
     }
     if (diffs.length < DIFFS) return null;
     return { kind: 'photo', A, B, diffs };
@@ -1174,13 +1195,15 @@
 
   // ================= 그리기 =================
   const cvA = $('cvA'), cvB = $('cvB'), ctxA = cvA.getContext('2d'), ctxB = cvB.getContext('2d');
+  for (const cv of [cvA, cvB]) { cv.width = IW * S; cv.height = IH * S; }
   // 그림 두 장을 비율(5:8)을 지키면서 가운데 공간에 최대한 크게 맞춘다
   let fitKey = '';
   function fitPics() {
     const box = $('pics'), W = box.clientWidth, H = box.clientHeight, key = W + 'x' + H;
     if (key === fitKey || !W || !H) return; fitKey = key;
     const w = Math.floor(Math.min((W - 6) / 2, H * IW / IH)), h = Math.floor(w * IH / IW);
-    for (const id of ['picA', 'picB']) { const e = $(id); e.style.width = w + 'px'; e.style.height = h + 'px'; }
+    const gap = 6, left = Math.floor((W - 2 * w - gap) / 2), top = Math.floor((H - h) / 2);
+    ['picA', 'picB'].forEach((id, i) => { const e = $(id); e.style.width = w + 'px'; e.style.height = h + 'px'; e.style.left = (left + i * (w + gap)) + 'px'; e.style.top = top + 'px'; });
   }
   function drawPics(t) {
     const st = me && stages[me.stage];
