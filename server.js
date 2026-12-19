@@ -1,4 +1,4 @@
-// POP ARENA 온라인 대전 서버
+// POP ARENA · 눈썰미 대작전 온라인 대전 서버 (두 게임이 같은 서버를 쓰고, 방은 게임별로 나뉜다)
 // - public/ 폴더의 게임 파일을 그대로 서비스하고
 // - /ws 웹소켓으로 방(최대 6명), 시작 신호, 점수/판 상태 중계, 공격 전달을 맡는다.
 const http = require('http');
@@ -9,10 +9,13 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const GAME_TIME = Number(process.env.GAME_TIME) || 150; // 초 (테스트용으로 환경변수로 바꿀 수 있음)
+// 눈썰미 대작전: 장수(5·10·15판)에 따라 판마다 60초→35초, 판 사이 3초 여유
+const spotTime = (n) => Number(process.env.SPOT_TIME) || Array.from({ length: n }, (_, i) => Math.round(60 - 25 * (n === 1 ? 0 : i / (n - 1)))).reduce((a, b) => a + b, 0) + n * 3;
+const gameOf = (g) => (g === 'spot' ? 'spot' : 'pop');
 const MAX_PLAYERS = 6;
 const TOTAL_CELLS = 14 * 12;
 const ATTACKS = ['blind', 'freeze', 'scramble'];
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.mp3': 'audio/mpeg', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 const server = http.createServer((req, res) => {
   let urlPath = '/';
@@ -86,7 +89,7 @@ wss.on('connection', (ws) => {
         break;
       case 'create': {
         leave(me);
-        const r = { code: newCode(), players: [], hostId: me.id, state: 'lobby', timer: null };
+        const r = { code: newCode(), players: [], hostId: me.id, state: 'lobby', timer: null, game: gameOf(m.game) };
         rooms.set(r.code, r);
         join(me, r);
         break;
@@ -95,6 +98,7 @@ wss.on('connection', (ws) => {
         const r = rooms.get(String(m.code || '').trim());
         if (!r) { send(ws, { type: 'error', msg: '방을 찾을 수 없어요. 코드를 확인해 주세요.' }); return; }
         if (r === room) return;
+        if (r.game !== gameOf(m.game)) { send(ws, { type: 'error', msg: r.game === 'spot' ? '눈썰미 대작전 방이에요. 그 게임에서 참가해 주세요.' : 'POP ARENA 방이에요. 그 게임에서 참가해 주세요.' }); return; }
         if (r.state !== 'lobby') { send(ws, { type: 'error', msg: '이미 경기 중인 방이에요.' }); return; }
         if (r.players.length >= MAX_PLAYERS) { send(ws, { type: 'error', msg: '방이 가득 찼어요 (최대 6명).' }); return; }
         leave(me);
@@ -107,8 +111,10 @@ wss.on('connection', (ws) => {
         room.state = 'play';
         room.seed = Math.floor(Math.random() * 1e9);
         for (const p of room.players) { p.score = 0; p.left = TOTAL_CELLS; p.done = false; }
-        broadcast(room, { type: 'start', seed: room.seed, startIn: 3000, duration: GAME_TIME, players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar })) });
-        room.timer = setTimeout(() => endGame(room), 3000 + GAME_TIME * 1000 + 2000);
+        const opts = { pic: ['ill', 'photo', 'mix'].includes(m.opts && m.opts.pic) ? m.opts.pic : 'photo', n: [5, 10, 15].includes(m.opts && m.opts.n) ? m.opts.n : 10 };
+        const duration = room.game === 'spot' ? spotTime(opts.n) : GAME_TIME;
+        broadcast(room, { type: 'start', seed: room.seed, startIn: 3000, duration, opts, players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar })) });
+        room.timer = setTimeout(() => endGame(room), 3000 + duration * 1000 + 12000);
         break;
       }
       case 'state': {

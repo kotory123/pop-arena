@@ -264,6 +264,7 @@
       <div class="items" id="itemHelp"></div>
       <div class="modes"><button class="btn" id="startBtn">AI 대전</button><button class="btn sub" id="onlineBtn" style="height:54px;margin-top:0">온라인 대전</button></div>
       <div class="note" id="menuNote"></div>
+      <a id="xlink" href="spot.html" style="display:none;text-align:center;margin-top:10px;font-weight:800;color:#4f7cff;text-decoration:none;font-size:13px">틀린그림 대전 눈썰미 대작전 하러 가기 →</a>
     </div>
   </div>
   <div class="overlay hidden" id="lobbyOv">
@@ -1678,6 +1679,7 @@
   resize(); drawMissionIcon(-2);
   requestAnimationFrame(frame);
 
+  if (/onrender\.com$|github\.io$|^localhost$|^127\./.test(location.hostname)) $('xlink').style.display = 'block';
   window.__pa = { get state() { return state; }, get players() { return players; }, get me() { return me; }, get mission() { return mission; }, popAt, useItem, giveItem, setEnd(v) { endAt = nowS() + v; } };
 }
 </script>
