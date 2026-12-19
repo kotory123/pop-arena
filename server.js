@@ -82,7 +82,7 @@ wss.on('connection', (ws) => {
     switch (m.type) {
       case 'hello':
         me.name = String(m.name || '플레이어').replace(/[<>]/g, '').slice(0, 10) || '플레이어';
-        me.avatar = Math.abs(m.avatar | 0) % 6;
+        me.avatar = Math.abs(m.avatar | 0) % 8;
         break;
       case 'create': {
         leave(me);
