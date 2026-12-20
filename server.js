@@ -10,6 +10,18 @@ const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const GAME_TIME = Number(process.env.GAME_TIME) || 135; // 초 (테스트용으로 환경변수로 바꿀 수 있음)
 // 눈썰미 대작전: 장수(5·10·15판)에 따라 판마다 60초→35초, 판 사이 3초 여유
+// 틀린그림찾기 사진: Picsum 사진 번호(0~1084) 중 최근에 나온 것을 피해서 판마다 후보 목록을 만든다
+const recentPics = [];
+function pickCands(n) {
+  const avoid = new Set(recentPics), used = new Set(), out = [];
+  for (let i = 0; i < n; i++) {
+    const per = i === 0 ? 30 : 14, list = [];
+    for (let g = 0; list.length < per && g < 30000; g++) { const id = Math.floor(Math.random() * 1085); if (used.has(id) || (avoid.has(id) && g < 20000)) continue; used.add(id); list.push(id); }
+    out.push(list); recentPics.push(...list.slice(0, 3));
+  }
+  while (recentPics.length > 700) recentPics.shift();
+  return out;
+}
 const spotTime = (n) => Number(process.env.SPOT_TIME) || Array.from({ length: n }, (_, i) => Math.round(60 - 25 * (n === 1 ? 0 : i / (n - 1)))).reduce((a, b) => a + b, 0) + n * 3;
 const gameOf = (g) => (g === 'spot' ? 'spot' : 'pop');
 const MAX_PLAYERS = 6;
@@ -121,6 +133,7 @@ wss.on('connection', (ws) => {
         room.startAt = Date.now() + 3000;
         if (room.teamMode && (!room.players.some((p) => p.team === 0) || !room.players.some((p) => p.team === 1))) { send(ws, { type: 'error', msg: '팀전은 블루팀과 레드팀에 한 명 이상씩 있어야 해요.' }); room.state = 'lobby'; return; }
         const opts = { arcade: !!room.arcade, team: !!room.teamMode, pic: ['ill', 'photo', 'mix'].includes(m.opts && m.opts.pic) ? m.opts.pic : 'photo', n: [5, 10, 15].includes(m.opts && m.opts.n) ? m.opts.n : 10 };
+        if (room.game === 'spot') opts.cands = pickCands(opts.n); // 모두 같은 사진 후보 (최근에 나온 사진은 피해서)
         const duration = room.game === 'spot' ? spotTime(opts.n) : room.arcade ? 1800 : GAME_TIME; // 아케이드는 시간 제한 없이 (안전용 30분)
         broadcast(room, { type: 'start', seed: room.seed, startIn: 3000, duration, opts, players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, team: p.team })) });
         room.timer = setTimeout(() => endGame(room), 3000 + duration * 1000 + 12000);
