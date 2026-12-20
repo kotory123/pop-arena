@@ -1,0 +1,17 @@
+{
+  "name": "pop-arena",
+  "version": "1.0.0",
+  "description": "POP ARENA 실시간 대전 퍼즐 게임 서버",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "ws": "^8.23.4"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "private": true
+}

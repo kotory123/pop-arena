@@ -350,7 +350,7 @@
   const stageTimes = (n) => Array.from({ length: n }, (_, i) => Math.round(60 - 25 * (n === 1 ? 0 : i / (n - 1))));
   let STAGES = 10, STAGE_TIME = stageTimes(10), MATCH_TIME = 0;
   function setStages(n) { STAGES = [5, 10, 15].includes(n) ? n : 10; STAGE_TIME = stageTimes(STAGES); MATCH_TIME = STAGE_TIME.reduce((a, b) => a + b, 0) + STAGES * 3; }
-  const lvOf = (i) => Math.min(4, Math.floor(i * 5 / STAGES));
+  const lvOf = (i) => Math.min(3, Math.floor(i * 4 / STAGES)); // 난이도 단계 0~3 (가장 어려운 단계는 빼서 전체를 조금 쉽게)
   const WRONG_LOCK = 1.0, COMBO_GAP = 4;
   // 순위: 찾은 개수 → 먼저 끝낸 사람 → 실수 적은 사람
   const rankSort = (a, b) => (b.foundAll - a.foundAll) || ((a.finishAt || 1e12) - (b.finishAt || 1e12)) || (a.wrongs - b.wrongs);
@@ -533,7 +533,8 @@
   // 1) 한 점에서 비슷한 색으로 이어진 덩어리(창문, 간판, 잎, 돌 등)를 찾는다
   // 2) 그 덩어리만: 색 바꾸기 · 지우기 · 옆에 하나 더 붙이기(개수 변화) · 크게/작게(모양 변화)
   // 3) 바뀐 픽셀이 충분히 많고(힌트 보면 바로 납득), 너무 크지 않은 것만 쓴다
-  function photoStage(img, seed, level) {
+  // 사진 한 장 → (원본, 바뀐 그림, 차이 5군데). 무거운 계산은 백그라운드 작업자(Worker)에서 해서 화면이 멈추지 않는다
+  async function photoStage(img, seed, level, prio) {
     const W = IW * S, H = IH * S;
     const A = document.createElement('canvas'); A.width = W; A.height = H;
     const ca = A.getContext('2d');
@@ -541,16 +542,51 @@
     ca.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
     let srcData;
     try { srcData = ca.getImageData(0, 0, W, H); } catch (e) { return null; } // 외부 사진이 막히면 대체
-    const O = srcData.data;                       // 원본 (읽기 전용)
-    const outImg = new ImageData(new Uint8ClampedArray(O), W, H), D = outImg.data; // 바뀐 그림
+    const r = await runDiff(srcData.data, W, H, seed, level, prio || 0);
+    if (!r) return null;
+    const B = document.createElement('canvas'); B.width = W; B.height = H;
+    B.getContext('2d').putImageData(new ImageData(r.D, W, H), 0, 0);
+    return { kind: 'photo', A, B, diffs: r.diffs };
+  }
+  // ---- 작업자 풀 (지원 안 되면 그냥 이 화면에서 계산) ----
+  const DIFF_CONST = { IW, IH, S, DIFFS };
+  let workers = null, jobId = 0; const jobs = new Map(); let wq = [];
+  function makeWorkers() {
+    if (workers !== null) return workers;
+    try {
+      const src = 'const mulberry32 = ' + mulberry32.toString() + ';\n' + diffCompute.toString() + '\nonmessage = (e) => { const d = e.data; let r = null; try { r = diffCompute(new Uint8ClampedArray(d.O), d.W, d.H, d.seed, d.level, d.C); } catch (err) { r = null; } if (r) postMessage({ id: d.id, D: r.D.buffer, diffs: r.diffs }, [r.D.buffer]); else postMessage({ id: d.id, D: null }); };';
+      const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
+      workers = [];
+      for (let i = 0; i < n; i++) {
+        const w = new Worker(url); w.busy = false;
+        w.onmessage = (e) => { const j = jobs.get(e.data.id); jobs.delete(e.data.id); w.busy = false; w.job = null; if (j) j(e.data.D ? { D: new Uint8ClampedArray(e.data.D), diffs: e.data.diffs } : null); pump(); };
+        // 작업자를 못 쓰는 곳(보안 설정 등)이면: 그 자리에서 계산으로 바꾼다
+        w.onerror = () => { const all = workers.slice(); workers = []; all.forEach((x) => { try { x.terminate(); } catch (e2) { /* 무시 */ } }); const left = wq.concat(all.filter((x) => x.job).map((x) => x.job)); wq = []; left.forEach((job) => { jobs.delete(job.id); setTimeout(() => job.done(diffCompute(new Uint8ClampedArray(job.copy), job.msg.W, job.msg.H, job.msg.seed, job.msg.level, DIFF_CONST)), 0); }); };
+        workers.push(w);
+      }
+    } catch (e) { workers = []; }
+    return workers;
+  }
+  function pump() { wq.sort((a, b) => a.prio - b.prio); for (const w of workers) { if (w.busy || !wq.length) continue; const job = wq.shift(); w.busy = true; w.job = job; jobs.set(job.id, job.done); w.postMessage(job.msg); } }
+  function runDiff(O, W, H, seed, level, prio) {
+    const ws = makeWorkers();
+    if (!ws.length) return new Promise((res) => setTimeout(() => res(diffCompute(new Uint8ClampedArray(O), W, H, seed, level, DIFF_CONST)), 0));
+    return new Promise((res) => { const id = ++jobId, copy = new Uint8ClampedArray(O); wq.push({ id, prio: prio || 0, done: res, copy, msg: { id, O: copy.buffer, W, H, seed, level, C: DIFF_CONST } }); pump(); });
+  }
+  // 순수 계산 함수 (작업자 안에서도 돌아가야 하므로 바깥 변수를 쓰지 않는다)
+  function diffCompute(O, W, H, seed, level, C) {
+    const { DIFFS, S, IW, IH } = C;
+    void IW; void IH;
+    const D = new Uint8ClampedArray(O); // 바뀐 그림
     const rng = mulberry32(seed ^ 0x51ed27), R = (a, b) => a + rng() * (b - a), I = (n) => Math.floor(rng() * n);
     const diffs = [], taken = new Uint8Array(W * H);
     // 덩어리 크기(실제 픽셀, S=2 기준): 판이 뒤로 갈수록 작은 물건
-    const minA0 = [700, 560, 440, 340, 260][level], maxA = [5200, 4200, 3400, 2700, 2200][level];
-    let minA = minA0, minC = 55;
+    const minA0 = [860, 700, 560, 440, 360][level], maxA = [6200, 5200, 4300, 3500, 2900][level];
+    let minA = minA0, minC = 55, minBusy = 18;
     const WIN = 70;                               // 덩어리를 찾는 창 반지름(px)
-    // 비율: 개수 추가 30% · 지우기 35% · 색 20% · 모양(크게/작게/가로·세로로 늘이기) 15%
-    const ops = ['dup', 'dup', 'dup', 'dup', 'dup', 'dup', 'remove', 'remove', 'remove', 'remove', 'remove', 'remove', 'remove', 'recolor', 'recolor', 'recolor', 'recolor', 'grow', 'shrink', 'stretch'];
+    // 비율: 옆 물건 하나 더(개수) 30% · 바꿔치기(옆 물건으로) 25% · 지우기 25% · 주변 색으로 바꾸기 15% · 크기 5%
+    const ops = ['dup', 'dup', 'dup', 'dup', 'dup', 'dup', 'swap', 'swap', 'swap', 'swap', 'swap', 'remove', 'remove', 'remove', 'remove', 'remove', 'recolor', 'recolor', 'recolor', 'grow'];
     const noColor = ops.filter((o) => o !== 'recolor');
     const lum = (i) => O[i] * 0.299 + O[i + 1] * 0.587 + O[i + 2] * 0.114;
     const mask = new Int32Array(W * H).fill(-1); let stamp = 0;
@@ -590,23 +626,41 @@
       return n ? s / n : 0;
     }
     // 지우기: 덩어리(조금 넓혀서)를 가로·세로로 주변 색을 이어서 채운다
+    // 지우기: 흐릿하게 문지르지 않고, 바로 옆의 '진짜 바탕'을 그대로 떠서 덮는다.
+    // 위·아래·왼쪽·오른쪽·대각선 중 테두리가 가장 잘 맞는 쪽을 고르고, 잘 맞는 곳이 없으면 false (이 차이는 버림)
     function fillRemove(m, pad) {
-      const x0 = m.minx - pad, x1 = m.maxx + pad, y0 = m.miny - pad, y1 = m.maxy + pad;
-      const hole = (x, y) => { for (let dy = -pad; dy <= pad; dy += pad) for (let dx = -pad; dx <= pad; dx += pad) if (inM(m, x + dx, y + dy)) return true; return false; };
-      const w = x1 - x0 + 1, hh = y1 - y0 + 1, H0 = new Uint8Array(w * hh);
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) H0[(y - y0) * w + (x - x0)] = hole(x, y) ? 1 : 0;
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        if (!H0[(y - y0) * w + (x - x0)]) continue;
-        let l = x, r = x, u = y, d = y;
-        while (l > x0 - 1 && l >= 0 && H0[(y - y0) * w + (l - x0)]) l--; while (r < x1 + 1 && r < W - 1 && H0[(y - y0) * w + (r - x0)]) r++;
-        while (u > y0 - 1 && u >= 0 && H0[(u - y0) * w + (x - x0)]) u--; while (d < y1 + 1 && d < H - 1 && H0[(d - y0) * w + (x - x0)]) d++;
-        const jl = (y * W + l) * 4, jr = (y * W + r) * 4, ju = (u * W + x) * 4, jd = (d * W + x) * 4, j = (y * W + x) * 4;
-        const fx = (x - l) / Math.max(1, r - l), fy = (y - u) / Math.max(1, d - u), wx = 1 / Math.max(1, r - l), wy = 1 / Math.max(1, d - u);
-        for (let ch = 0; ch < 3; ch++) {
-          const hx = O[jl + ch] * (1 - fx) + O[jr + ch] * fx, vy = O[ju + ch] * (1 - fy) + O[jd + ch] * fy;
-          D[j + ch] = (hx * wx + vy * wy) / (wx + wy);
-        }
+      const x0 = m.minx - pad, x1 = m.maxx + pad, y0 = m.miny - pad, y1 = m.maxy + pad, w = x1 - x0 + 1, hh = y1 - y0 + 1;
+      const hole = new Uint8Array(w * hh);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { let h = 0; for (let dy = -pad; dy <= pad && !h; dy += pad) for (let dx = -pad; dx <= pad && !h; dx += pad) if (inM(m, x + dx, y + dy)) h = 1; hole[(y - y0) * w + (x - x0)] = h; }
+      const gx = w + 2, gy = hh + 2;
+      const cands = [[gx, 0], [-gx, 0], [0, gy], [0, -gy], [gx, gy], [-gx, gy], [gx, -gy], [-gx, -gy], [Math.round(gx * 0.6), 0], [-Math.round(gx * 0.6), 0]];
+      const ring = [];
+      for (let y = y0 - 2; y <= y1 + 2; y += 2) for (let x = x0 - 2; x <= x1 + 2; x += 2) {
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const inside = x >= x0 && x <= x1 && y >= y0 && y <= y1 && hole[(y - y0) * w + (x - x0)];
+        if (inside) continue;
+        let near = x < x0 || x > x1 || y < y0 || y > y1;
+        if (!near) for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) { const xx = x + dx, yy = y + dy; if (xx >= x0 && xx <= x1 && yy >= y0 && yy <= y1 && hole[(yy - y0) * w + (xx - x0)]) { near = true; break; } }
+        if (near) ring.push(x, y);
       }
+      let best = null;
+      for (const [ox, oy] of cands) {
+        if (x0 + ox < 1 || y0 + oy < 1 || x1 + ox > W - 2 || y1 + oy > H - 2) continue;
+        let bad = false;
+        for (let y = y0; y <= y1 && !bad; y += 3) for (let x = x0; x <= x1; x += 3) if (inM(m, x + ox, y + oy)) { bad = true; break; }
+        if (bad) continue;
+        let err = 0;
+        for (let k = 0; k < ring.length; k += 2) { const a = (ring[k + 1] * W + ring[k]) * 4, b = ((ring[k + 1] + oy) * W + (ring[k] + ox)) * 4; err += Math.abs(O[a] - O[b]) + Math.abs(O[a + 1] - O[b + 1]) + Math.abs(O[a + 2] - O[b + 2]); }
+        const e = ring.length ? err / (ring.length / 2) : 999;
+        if (!best || e < best.e) best = { e, ox, oy };
+      }
+      if (!best || best.e > 75) return false;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        if (!hole[(y - y0) * w + (x - x0)]) continue;
+        const j = (y * W + x) * 4, b = ((y + best.oy) * W + (x + best.ox)) * 4;
+        D[j] = O[b]; D[j + 1] = O[b + 1]; D[j + 2] = O[b + 2];
+      }
+      return true;
     }
     // 덩어리를 (ox, oy)만큼 옮겨서 sc배로 붙인다
     function paste(m, ox, oy, sc, scy) {
@@ -620,50 +674,102 @@
         D[j] = O[si]; D[j + 1] = O[si + 1]; D[j + 2] = O[si + 2];
       }
     }
+    const iq = (j) => { const r = O[j], g = O[j + 1], b = O[j + 2]; return [0.596 * r - 0.274 * g - 0.322 * b, 0.211 * r - 0.523 * g + 0.312 * b]; };
+    // 색 바꾸기: 근처에 실제로 있는 '다른 물건의 색'으로 바꾼다 (주변에 섞여서 헷갈리지만, 찾으면 확실히 다름)
     function recolor(m) {
-      const ang = (rng() < 0.5 ? 1 : -1) * R(1.3, 2.4), cs = Math.cos(ang), sn = Math.sin(ang);
-      const tint = R(0, Math.PI * 2), ti = Math.cos(tint) * 34, tq = Math.sin(tint) * 34;
+      let si = 0, sq = 0, n = 0;
+      for (let y = m.miny; y <= m.maxy; y += 2) for (let x = m.minx; x <= m.maxx; x += 2) { if (!inM(m, x, y)) continue; const [a, b] = iq((y * W + x) * 4); si += a; sq += b; n++; }
+      if (!n) return false;
+      si /= n; sq /= n;
+      const c0 = Math.hypot(si, sq); if (c0 < 16) return false; // 회색 · 흰색 물건은 제외
+      const h0 = Math.atan2(sq, si), size = Math.max(m.bw, m.bh) * 2.5;
+      const pick = [];
+      for (let k = 0; k < 220; k++) {
+        const x = Math.round(m.cx + R(-size, size)), y = Math.round(m.cy + R(-size, size));
+        if (x < 0 || y < 0 || x >= W || y >= H || inM(m, x, y)) continue;
+        const [a, b] = iq((y * W + x) * 4), c = Math.hypot(a, b); if (c < 16) continue;
+        let dh = Math.abs(Math.atan2(b, a) - h0); if (dh > Math.PI) dh = Math.PI * 2 - dh;
+        if (dh > 0.5 && dh < 1.25) pick.push([a, b, c]); // 너무 다른 색(보색)은 피해서 은근하게
+      }
+      if (pick.length < 6) return false;
+      const [ta, tb, tc] = pick[Math.floor(rng() * pick.length)];
+      const rot = Math.atan2(tb, ta) - h0, cs = Math.cos(rot), sn = Math.sin(rot), k = Math.max(0.75, Math.min(1.15, tc / c0));
       for (let y = m.miny; y <= m.maxy; y++) for (let x = m.minx; x <= m.maxx; x++) {
         if (!inM(m, x, y)) continue;
-        const j = (y * W + x) * 4, r = O[j], g = O[j + 1], b = O[j + 2];
-        const Y = 0.299 * r + 0.587 * g + 0.114 * b; let i0 = 0.596 * r - 0.274 * g - 0.322 * b, q0 = 0.211 * r - 0.523 * g + 0.312 * b;
-        if (Math.hypot(i0, q0) < 14) { i0 += ti; q0 += tq; } // 회색 물건은 색을 입힌다 (밝기는 그대로)
-        const i1 = i0 * cs - q0 * sn, q1 = i0 * sn + q0 * cs;
+        const j = (y * W + x) * 4, Y = O[j] * 0.299 + O[j + 1] * 0.587 + O[j + 2] * 0.114, [i0, q0] = iq(j);
+        const i1 = (i0 * cs - q0 * sn) * k, q1 = (i0 * sn + q0 * cs) * k;
         D[j] = Y + 0.956 * i1 + 0.621 * q1; D[j + 1] = Y - 0.272 * i1 - 0.647 * q1; D[j + 2] = Y - 1.106 * i1 + 1.703 * q1;
       }
+      return true;
     }
-    function measure(x0, y0, x1, y1) {
+    // 주변이 복잡해야(질감이 많아야) 차이가 숨는다 — 오로라 하늘·벽처럼 밋밋한 곳은 제외
+    function busy(m) {
+      const size = Math.max(m.bw, m.bh) * 2; let s1 = 0, s2 = 0, n = 0;
+      for (let y = Math.round(m.cy - size); y <= m.cy + size; y += 3) for (let x = Math.round(m.cx - size); x <= m.cx + size; x += 3) {
+        if (x < 0 || y < 0 || x >= W || y >= H || inM(m, x, y)) continue;
+        const j = (y * W + x) * 4, l = O[j] * 0.299 + O[j + 1] * 0.587 + O[j + 2] * 0.114; s1 += l; s2 += l * l; n++;
+      }
+      return n ? Math.sqrt(Math.max(0, s2 / n - (s1 / n) ** 2)) : 0;
+    }
+    // 바꿔치기: 근처에 있는 비슷한 크기의 '다른 물건'을 찾아 그 자리에 옮겨 놓는다
+    function findOther(m) {
+      const size = Math.max(m.bw, m.bh) * 3, mi = (Math.round(m.cy) * W + Math.round(m.cx)) * 4;
+      for (let k = 0; k < 14; k++) {
+        const x = Math.round(m.cx + R(-size, size)), y = Math.round(m.cy + R(-size, size));
+        if (x < WIN + 2 || y < WIN + 2 || x >= W - WIN - 2 || y >= H - WIN - 2 || inM(m, x, y)) continue;
+        const j = (y * W + x) * 4;
+        if (Math.abs(O[j] - m.r0) + Math.abs(O[j + 1] - m.g0) + Math.abs(O[j + 2] - m.b0) < 90) continue; // 색이 확실히 다른 물건만
+        void mi;
+        const o = flood(x, y); if (!o) continue;
+        const ratio = (o.bw * o.bh) / (m.bw * m.bh);
+        // 두 물건 주변 바탕이 비슷해야 자연스럽게 섞인다 (털 조각이 눈동자에 들어가는 식 방지)
+        const ring = (q) => { let r = 0, g = 0, b = 0, n = 0; const e = 6; for (let yy = q.miny - e; yy <= q.maxy + e; yy += 2) for (let xx = q.minx - e; xx <= q.maxx + e; xx += 2) { if (xx < 0 || yy < 0 || xx >= W || yy >= H || inM(q, xx, yy)) continue; if (xx > q.minx && xx < q.maxx && yy > q.miny && yy < q.maxy) continue; const jj = (yy * W + xx) * 4; r += O[jj]; g += O[jj + 1]; b += O[jj + 2]; n++; } return n ? [r / n, g / n, b / n] : [0, 0, 0]; };
+        const ra = ring(m), rb = ring(o);
+        if (Math.abs(ra[0] - rb[0]) + Math.abs(ra[1] - rb[1]) + Math.abs(ra[2] - rb[2]) > 45) continue;
+        if (ratio < 0.55 || ratio > 1.7 || Math.hypot(o.cx - m.cx, o.cy - m.cy) < Math.max(m.bw, m.bh)) continue;
+        return o;
+      }
+      return null;
+    }
+    function measure(x0, y0, x1, y1, thr) {
+      thr = thr || 60;
       let changed = 0, lumD = 0;
       for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) {
         const j = (y * W + x) * 4, df = Math.abs(D[j] - O[j]) + Math.abs(D[j + 1] - O[j + 1]) + Math.abs(D[j + 2] - O[j + 2]);
-        if (df > 60) changed++;
+        if (df > thr) changed++;
       }
       return { changed, lumD };
     }
     const backup = (x0, y0, x1, y1) => { x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W - 1, x1); y1 = Math.min(H - 1, y1); const b = []; for (let y = y0; y <= y1; y++) b.push(D.slice((y * W + x0) * 4, (y * W + x1 + 1) * 4)); return () => { for (let y = y0; y <= y1; y++) D.set(b[y - y0], (y * W + x0) * 4); }; };
     let tries = 0;
-    while (diffs.length < DIFFS && tries++ < 2400) {
+    while (diffs.length < DIFFS && tries++ < 1600) {
       // 밋밋한 사진이면 조건을 조금씩 풀어 준다
-      if (tries === 900) { minA = minA0 * 0.7; } else if (tries === 1600) { minA = minA0 * 0.5; } // 대비 기준은 낮추지 않는다 (안 보이는 차이 방지)
+      if (tries === 600 && diffs.length < 2) break; // 차이를 만들기 힘든 사진은 빨리 포기하고 다른 사진으로
+      if (tries === 700) { minA = minA0 * 0.7; minBusy = 13; } else if (tries === 1200) { minA = minA0 * 0.5; } // 대비 기준은 낮추지 않는다 (안 보이는 차이 방지)
       const sx = Math.floor(R(WIN + 6, W - WIN - 6)), sy = Math.floor(R(WIN + 6, H - WIN - 6));
       if (taken[sy * W + sx]) continue;
       const m = flood(sx, sy); if (!m) continue;
-      if (contrast(m) < minC) continue;
+      const ct = contrast(m); if (ct < Math.max(minC, 70)) continue;
+      if (busy(m) < minBusy) continue; // 밋밋한 곳에서는 차이가 너무 튄다
       const lx = m.cx / S, ly = m.cy / S, rad = Math.max(m.bw, m.bh) / 2 / S;
       if (diffs.some((d) => Math.hypot(d.x - lx, d.y - ly) < rad + d.r + 34)) continue;
       let op = ops[I(ops.length)];
       if (op === 'recolor' && diffs.filter((d) => d.op === 'recolor').length >= 2 && tries < 2000) op = noColor[I(noColor.length)];
-      const pad = Math.ceil(Math.max(m.bw, m.bh) * 2.3) + 8; // 옆에 붙이는 경우까지 되돌릴 수 있게 넉넉히
+      const pad = Math.ceil(Math.max(m.bw, m.bh) * (op === 'dup' ? 2.3 : op === 'swap' ? 1.3 : 0.6)) + 8; // 바뀔 수 있는 범위만큼만 되돌리기용으로 저장
       const restore = backup(m.minx - pad, m.miny - pad, m.maxx + pad, m.maxy + pad);
       let hx = m.cx, hy = m.cy, hr = rad;
       const mp = Math.ceil(Math.max(m.bw, m.bh) * 0.35) + 6; let rx0 = m.minx - mp, ry0 = m.miny - mp, rx1 = m.maxx + mp, ry1 = m.maxy + mp;
-      const ct = contrast(m);
-      if (ct < 60 || ((op === 'remove' || op === 'shrink' || op === 'stretch') && ct < 80)) { restore(); continue; } // 지우는 과정이 있는 변화는 주변과 아주 다른 물건만
-      if (op === 'recolor') recolor(m);
-      else if (op === 'remove') fillRemove(m, 2);
+      if ((op === 'remove' || op === 'shrink' || op === 'stretch' || op === 'swap') && ct < 85) { restore(); continue; } // 지우는 과정이 있으면 주변과 아주 다른 물건만
+      if (op === 'recolor') { if (!recolor(m)) { restore(); continue; } }
+      else if (op === 'remove') { if (!fillRemove(m, 2)) { restore(); continue; } }
+      else if (op === 'swap') {
+        const o = findOther(m); if (!o) { restore(); continue; }
+        if (!fillRemove(m, 2)) { restore(); continue; }
+        paste(o, m.cx - o.cx, m.cy - o.cy, 1);
+      }
       else if (op === 'grow') paste(m, 0, 0, 1.4);
-      else if (op === 'stretch') { fillRemove(m, 2); if (rng() < 0.5) paste(m, 0, 0, 1.55, 0.8); else paste(m, 0, 0, 0.8, 1.55); }
-      else if (op === 'shrink') { fillRemove(m, 2); paste(m, 0, 0, 0.62); }
+      else if (op === 'stretch') { if (!fillRemove(m, 2)) { restore(); continue; } if (rng() < 0.5) paste(m, 0, 0, 1.55, 0.8); else paste(m, 0, 0, 0.8, 1.55); }
+      else if (op === 'shrink') { if (!fillRemove(m, 2)) { restore(); continue; } paste(m, 0, 0, 0.62); }
       else { // dup: 바로 옆 비슷한 바탕에 하나 더
         const ang = R(0, Math.PI * 2), dist = Math.max(m.bw, m.bh) * R(1.15, 1.6), ox = Math.cos(ang) * dist, oy = Math.sin(ang) * dist;
         const tx = m.cx + ox, ty = m.cy + oy;
@@ -671,20 +777,18 @@
         // 교묘하게: 붙일 자리의 바탕이 원래 물건 주변 바탕과 비슷할 때만 (하늘·물 위에 둥둥 뜨지 않게)
         const avgAt = (x0, y0, x1, y1, skipMask) => { let r = 0, g = 0, b = 0, n = 0; for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y += 2) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x += 2) { if (skipMask && inM(m, x, y)) continue; const j = (y * W + x) * 4; r += O[j]; g += O[j + 1]; b += O[j + 2]; n++; } return n ? [r / n, g / n, b / n] : [0, 0, 0]; };
         const e = 6, src = avgAt(m.minx - e, m.miny - e, m.maxx + e, m.maxy + e, true), dst = avgAt(Math.floor(m.minx + ox), Math.floor(m.miny + oy), Math.ceil(m.maxx + ox), Math.ceil(m.maxy + oy), false);
-        if (Math.abs(src[0] - dst[0]) + Math.abs(src[1] - dst[1]) + Math.abs(src[2] - dst[2]) > 70) { restore(); continue; }
+        if (Math.abs(src[0] - dst[0]) + Math.abs(src[1] - dst[1]) + Math.abs(src[2] - dst[2]) > 40) { restore(); continue; }
         paste(m, ox, oy, 1); hx = tx; hy = ty; hr = rad;
         rx0 = Math.min(rx0, Math.floor(m.minx + ox) - 4); ry0 = Math.min(ry0, Math.floor(m.miny + oy) - 4); rx1 = Math.max(rx1, Math.ceil(m.maxx + ox) + 4); ry1 = Math.max(ry1, Math.ceil(m.maxy + oy) + 4);
       }
-      const ms = measure(rx0, ry0, rx1, ry1);
-      const need = Math.max(m.area * 0.6, minA * 0.5, 180); // 물건 크기의 60% 이상이 눈에 띄게 바뀌어야 한다
+      const ms = measure(rx0, ry0, rx1, ry1, op === 'recolor' ? 40 : 60);
+      const need = Math.max(m.area * (op === 'recolor' ? 0.5 : 0.6), minA * 0.5, 180); // 물건 크기의 60% 이상이 눈에 띄게 바뀌어야 한다
       if (ms.changed < need || ms.changed > maxA * 1.8) { restore(); continue; }
       for (let y = Math.max(0, ry0 - 10); y < Math.min(H, ry1 + 10); y++) for (let x = Math.max(0, rx0 - 10); x < Math.min(W, rx1 + 10); x++) taken[y * W + x] = 1;
-      diffs.push({ x: hx / S, y: hy / S, r: Math.max(20, hr + 10), ring: Math.max(12, Math.min(26, hr + 4)), found: false, op });
+      diffs.push({ x: hx / S, y: hy / S, r: Math.max(24, hr + 14), ring: Math.max(12, Math.min(26, hr + 4)), found: false, op });
     }
     if (diffs.length < DIFFS) return null;
-    const B = document.createElement('canvas'); B.width = W; B.height = H;
-    B.getContext('2d').putImageData(outImg, 0, 0);
-    return { kind: 'photo', A, B, diffs };
+    return { D, diffs };
   }
 
   // ================= 스테이지 만들기 =================
@@ -697,28 +801,38 @@
   async function buildStages(seed, pic, useMine) {
     void pic;
     const rng = mulberry32(seed);
-    const tryPhoto = async (src, s, lv, ms) => { const img = await loadImage(src, ms || 9000); if (!img) return null; return photoStage(img, s, lv); };
+    const tryPhoto = async (src, s, lv, ms, i) => { const img = await loadImage(src, ms || 9000); if (!img) return null; return photoStage(img, s, lv, i); };
     const jobs = Array.from({ length: STAGES }, async (_, i) => {
       const s = Math.floor(rng() * 1e9) + i * 7919, lv = lvOf(i);
       let st = null;
-      if (useMine && myPhotos.length) st = await tryPhoto(myPhotos[(seed + i) % myPhotos.length], s, lv);
-      else if (params.get('photoSrc')) st = await tryPhoto(params.get('photoSrc'), s, lv);
+      if (useMine && myPhotos.length) st = await tryPhoto(myPhotos[(seed + i) % myPhotos.length], s, lv, 9000, i);
+      else if (params.get('photoSrc')) st = await tryPhoto(params.get('photoSrc'), s, lv, 9000, i);
       else if (!picsumBlocked) {
         for (let r = 0; r <= 3 && !st && !picsumBlocked; r++) {
           const img = await loadImage('https://picsum.photos/seed/nsm' + seed + 'r' + r + 'x' + i + '/900/1440', 8000);
           if (!img) { picsumBlocked = true; break; } // 바깥 사진을 못 불러오는 곳(미리보기 등)
-          st = photoStage(img, s + r, lv);
+          st = await photoStage(img, s + r, lv, i);
         }
       }
       // 바깥 사진이 막혔거나 차이를 못 만들면: 저작권 없는 내장 실제 사진
       for (let k = 0; k < BUILTIN_PHOTOS.length * 2 && !st; k++) {
-        st = await tryPhoto(BUILTIN_PHOTOS[(seed + i + k) % BUILTIN_PHOTOS.length], s + k * 31, k < BUILTIN_PHOTOS.length ? lv : 4, 4000);
+        st = await tryPhoto(BUILTIN_PHOTOS[(seed + i + k) % BUILTIN_PHOTOS.length], s + k * 31, k < BUILTIN_PHOTOS.length ? lv : 4, 4000, i);
         if (st) builtinUsed++;
       }
       return st;
     });
-    const out = (await Promise.all(jobs)).filter(Boolean);
-    return out;
+    return jobs; // 판마다 따로 준비된다 (첫 판만 기다리고 나머지는 경기하는 동안 뒤에서)
+  }
+  let stagePromises = [], builtinLogged = false;
+  // 못 만든 판이 있으면 다른 판 사진을 다시 쓴다 (차이 위치는 새로 찾은 표시만 지움)
+  function stageOrFallback(i, st) {
+    if (st) return st;
+    const any = stages.find(Boolean); if (!any) return null;
+    return { kind: any.kind, A: any.A, B: any.B, diffs: any.diffs.map((d) => ({ ...d, found: false })) };
+  }
+  function whenStage(i, fn) {
+    if (stages[i]) { fn(); return; }
+    stagePromises[i].then((st) => { stages[i] = stages[i] || stageOrFallback(i, st); fn(); });
   }
 
   // ================= 사운드 =================
@@ -1180,9 +1294,15 @@
     p.stage++; p.found = 0;
     if (p.stage >= STAGES) { finishPlayer(p); return; }
     const t = nowS() + (delay || 0);
+    if (p === me) {
+      me.stageWrong = false; marks = []; hintMark = null; sendState(true);
+      if (!stages[p.stage]) { me.stageEnd = Infinity; stageReadyAt = Infinity; showBanner('다음 그림 준비 중…', 30); }
+      const n = p.stage;
+      whenStage(n, () => { if (me.stage !== n || me.done) return; $('banner').classList.remove('show'); me.stageEnd = nowS() + 1.6 + STAGE_TIME[n]; showStageIntro(n); });
+      return;
+    }
     p.stageEnd = t + 1.6 + STAGE_TIME[p.stage];
-    if (p === me) { me.stageWrong = false; marks = []; hintMark = null; showStageIntro(p.stage); sendState(true); }
-    else p.nextAt = t + 1.6 + botGap(p);
+    p.nextAt = t + 1.6 + botGap(p);
   }
   function finishPlayer(p) {
     p.done = true; p.finishAt = nowS(); p.stage = STAGES - 1; p.found = DIFFS;
@@ -1237,11 +1357,13 @@
     buildCards(); $('feed').innerHTML = '';
     $('countOv').classList.remove('hidden'); $('count').textContent = '…';
     builtinUsed = 0;
-    const loading = buildStages(seed, pic, !online);
+    stages = new Array(STAGES).fill(null); builtinLogged = false;
+    stagePromises = (await buildStages(seed, pic, !online)).map((pr, i) => pr.then((st) => { stages[i] = stages[i] || stageOrFallback(i, st); if (builtinUsed && !builtinLogged && state === 'play') { builtinLogged = true; log('이 화면에서는 바깥 사진을 불러올 수 없어 내장 실제 사진으로 진행해요.', 'hit'); } return stages[i]; }));
     const t0 = nowS();
     for (let i = 3; i >= 1; i--) { $('count').textContent = i; sfx.count(false); await new Promise((r) => setTimeout(r, 1000)); }
-    stages = await loading; // 사진을 불러오는 동안 기다린다
-    if (stages.length < STAGES) { STAGES = Math.max(1, stages.length); STAGE_TIME = STAGE_TIME.slice(0, STAGES); }
+    $('count').textContent = '…';
+    await stagePromises[0]; // 첫 판만 기다린다
+    if (builtinUsed) builtinLogged = true;
     if (builtinUsed) log('이 화면에서는 바깥 사진을 불러올 수 없어 내장 실제 사진으로 진행해요. 친구들 주소(Render)에서는 사진 약 1,000장이 나와요.', 'hit');
     $('countOv').classList.add('hidden'); sfx.count(true);
     const t = nowS();
@@ -1448,7 +1570,7 @@
   renderCast(); updSound();
   me = null; requestAnimationFrame(frame);
   window.__ns = { get builtinUsed() { return builtinUsed; }, get state() { return state; }, get players() { return players; }, get me() { return me; }, get stages() { return stages; }, setEnd(v) { endAt = nowS() + v; }, setStageEnd(v) { if (me) me.stageEnd = nowS() + v; }, useHint,
-    clickDiff(k) { const st = stages[me.stage], d = st.diffs.filter((q) => !q.found)[k || 0]; if (!d) return false; const r = $('cvB').getBoundingClientRect(); clickPic({ clientX: r.left + d.x / IW * r.width, clientY: r.top + d.y / IH * r.height }, $('picB')); return true; },
+    clickDiff(k) { const st = stages[me.stage]; if (!st) return false; const d = st.diffs.filter((q) => !q.found)[k || 0]; if (!d) return false; const r = $('cvB').getBoundingClientRect(); clickPic({ clientX: r.left + d.x / IW * r.width, clientY: r.top + d.y / IH * r.height }, $('picB')); return true; },
     clickMiss() { const r = $('cvA').getBoundingClientRect(); clickPic({ clientX: r.left + 3, clientY: r.top + 3 }, $('picA')); } };
 }
 </script>
