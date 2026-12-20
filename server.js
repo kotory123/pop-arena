@@ -8,13 +8,13 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
-const GAME_TIME = Number(process.env.GAME_TIME) || 150; // 초 (테스트용으로 환경변수로 바꿀 수 있음)
+const GAME_TIME = Number(process.env.GAME_TIME) || 135; // 초 (테스트용으로 환경변수로 바꿀 수 있음)
 // 눈썰미 대작전: 장수(5·10·15판)에 따라 판마다 60초→35초, 판 사이 3초 여유
 const spotTime = (n) => Number(process.env.SPOT_TIME) || Array.from({ length: n }, (_, i) => Math.round(60 - 25 * (n === 1 ? 0 : i / (n - 1)))).reduce((a, b) => a + b, 0) + n * 3;
 const gameOf = (g) => (g === 'spot' ? 'spot' : 'pop');
 const MAX_PLAYERS = 6;
 const TOTAL_CELLS = 14 * 12;
-const ATTACKS = ['blind', 'freeze', 'scramble'];
+const ATTACKS = ['blind', 'freeze', 'scramble', 'addrow'];
 const MIME = { '.html': 'text/html; charset=utf-8', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.mp3': 'audio/mpeg', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 const server = http.createServer((req, res) => {
@@ -37,7 +37,10 @@ let nextId = 1;
 
 const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 const broadcast = (room, msg, except) => { for (const p of room.players) if (p !== except) send(p.ws, msg); };
-const roomInfo = (room) => ({ type: 'room', code: room.code, state: room.state, hostId: room.hostId, teamMode: !!room.teamMode, players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, team: p.team })) });
+const roomInfo = (room) => ({ type: 'room', code: room.code, state: room.state, hostId: room.hostId, teamMode: !!room.teamMode, arcade: !!room.arcade, players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, team: p.team })) });
+// 아케이드: 살아남은 사람(팀전은 살아남은 팀)이 하나만 남으면 끝
+const arcadeOver = (room) => { const alive = room.players.filter((p) => !p.out); return (room.teamMode ? new Set(alive.map((p) => p.team)).size : alive.length) <= 1; };
+const isOver = (room) => (room.arcade ? arcadeOver(room) : room.players.every((p) => p.done));
 // 팀전: 들어오는 사람은 인원이 적은 팀으로 (0 = 블루, 1 = 레드)
 const pickTeam = (room) => (room.players.filter((p) => p.team === 0).length <= room.players.filter((p) => p.team === 1).length ? 0 : 1);
 
@@ -62,8 +65,9 @@ function leave(player) {
   if (room.players.length === 0) { clearTimeout(room.timer); rooms.delete(room.code); return; }
   if (room.hostId === player.id) room.hostId = room.players[0].id;
   if (room.state === 'play') {
+    player.out = true; player.done = true;
     broadcast(room, { type: 'peerLeft', id: player.id });
-    if (room.players.every((p) => p.done)) endGame(room);
+    if (isOver(room)) endGame(room);
   }
   broadcast(room, roomInfo(room));
 }
@@ -72,7 +76,7 @@ function endGame(room) {
   if (room.state !== 'play') return;
   clearTimeout(room.timer);
   room.state = 'lobby';
-  broadcast(room, { type: 'end', teamMode: !!room.teamMode, results: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, score: p.score, left: p.left, done: p.done, team: p.team })) });
+  broadcast(room, { type: 'end', teamMode: !!room.teamMode, arcade: !!room.arcade, results: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, score: p.score, left: p.left, done: p.done, team: p.team, out: !!p.out, outAt: p.outAt ? p.outAt - room.startAt : 0 })) });
   broadcast(room, roomInfo(room));
 }
 
@@ -113,10 +117,11 @@ wss.on('connection', (ws) => {
         if (room.players.length < 2) { send(ws, { type: 'error', msg: '2명 이상 모여야 시작할 수 있어요.' }); return; }
         room.state = 'play';
         room.seed = Math.floor(Math.random() * 1e9);
-        for (const p of room.players) { p.score = 0; p.left = TOTAL_CELLS; p.done = false; }
+        for (const p of room.players) { p.score = 0; p.left = TOTAL_CELLS; p.done = false; p.out = false; p.outAt = 0; }
+        room.startAt = Date.now() + 3000;
         if (room.teamMode && (!room.players.some((p) => p.team === 0) || !room.players.some((p) => p.team === 1))) { send(ws, { type: 'error', msg: '팀전은 블루팀과 레드팀에 한 명 이상씩 있어야 해요.' }); room.state = 'lobby'; return; }
-        const opts = { team: !!room.teamMode, pic: ['ill', 'photo', 'mix'].includes(m.opts && m.opts.pic) ? m.opts.pic : 'photo', n: [5, 10, 15].includes(m.opts && m.opts.n) ? m.opts.n : 10 };
-        const duration = room.game === 'spot' ? spotTime(opts.n) : GAME_TIME;
+        const opts = { arcade: !!room.arcade, team: !!room.teamMode, pic: ['ill', 'photo', 'mix'].includes(m.opts && m.opts.pic) ? m.opts.pic : 'photo', n: [5, 10, 15].includes(m.opts && m.opts.n) ? m.opts.n : 10 };
+        const duration = room.game === 'spot' ? spotTime(opts.n) : room.arcade ? 1800 : GAME_TIME; // 아케이드는 시간 제한 없이 (안전용 30분)
         broadcast(room, { type: 'start', seed: room.seed, startIn: 3000, duration, opts, players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, team: p.team })) });
         room.timer = setTimeout(() => endGame(room), 3000 + duration * 1000 + 12000);
         break;
@@ -126,9 +131,10 @@ wss.on('connection', (ws) => {
         me.score = Math.max(0, Math.min(10000000, m.score | 0));
         me.left = Math.max(0, Math.min(TOTAL_CELLS, m.left | 0));
         me.done = !!m.done;
+        if (room.arcade && m.out && !me.out) { me.out = true; me.outAt = Date.now(); }
         const fx = m.fx && typeof m.fx === 'object' ? { blind: !!m.fx.blind, freeze: !!m.fx.freeze, shield: !!m.fx.shield } : {};
         broadcast(room, { type: 'peer', id: me.id, score: me.score, left: me.left, done: me.done, items: Math.min(3, m.items | 0), grid: typeof m.grid === 'string' ? m.grid.slice(0, TOTAL_CELLS) : '', fx, mood: String(m.mood || '').slice(0, 8) }, me);
-        if (room.players.every((p) => p.done)) endGame(room);
+        if (isOver(room)) endGame(room);
         break;
       }
       case 'attack': {
@@ -148,6 +154,11 @@ wss.on('connection', (ws) => {
       case 'teammode': // 방장이 개인전 / 팀전을 고른다
         if (!room || room.hostId !== me.id || room.state !== 'lobby') return;
         room.teamMode = !!m.on;
+        broadcast(room, roomInfo(room));
+        break;
+      case 'arcade': // 방장이 단판 / 아케이드를 고른다 (POP ARENA)
+        if (!room || room.hostId !== me.id || room.state !== 'lobby') return;
+        room.arcade = !!m.on;
         broadcast(room, roomInfo(room));
         break;
       case 'team': // 대기실에서 내 팀 바꾸기

@@ -549,7 +549,9 @@
     const minA0 = [700, 560, 440, 340, 260][level], maxA = [5200, 4200, 3400, 2700, 2200][level];
     let minA = minA0, minC = 55;
     const WIN = 70;                               // 덩어리를 찾는 창 반지름(px)
-    const ops = ['recolor', 'recolor', 'remove', 'remove', 'dup', 'dup', 'grow', 'shrink'];
+    // 비율: 개수 추가 30% · 지우기 35% · 색 20% · 모양(크게/작게/가로·세로로 늘이기) 15%
+    const ops = ['dup', 'dup', 'dup', 'dup', 'dup', 'dup', 'remove', 'remove', 'remove', 'remove', 'remove', 'remove', 'remove', 'recolor', 'recolor', 'recolor', 'recolor', 'grow', 'shrink', 'stretch'];
+    const noColor = ops.filter((o) => o !== 'recolor');
     const lum = (i) => O[i] * 0.299 + O[i + 1] * 0.587 + O[i + 2] * 0.114;
     const mask = new Int32Array(W * H).fill(-1); let stamp = 0;
     const qx = new Int32Array((WIN * 2 + 1) ** 2), qy = new Int32Array((WIN * 2 + 1) ** 2);
@@ -607,11 +609,12 @@
       }
     }
     // 덩어리를 (ox, oy)만큼 옮겨서 sc배로 붙인다
-    function paste(m, ox, oy, sc) {
-      const cx = m.cx, cy = m.cy, hw = (m.bw / 2 + 2) * sc, hh = (m.bh / 2 + 2) * sc;
+    function paste(m, ox, oy, sc, scy) {
+      const sy0 = scy || sc;
+      const cx = m.cx, cy = m.cy, hw = (m.bw / 2 + 2) * sc, hh = (m.bh / 2 + 2) * sy0;
       for (let y = Math.floor(cy + oy - hh); y <= cy + oy + hh; y++) for (let x = Math.floor(cx + ox - hw); x <= cx + ox + hw; x++) {
         if (x < 0 || y < 0 || x >= W || y >= H) continue;
-        const sx = Math.round(cx + (x - cx - ox) / sc), sy = Math.round(cy + (y - cy - oy) / sc);
+        const sx = Math.round(cx + (x - cx - ox) / sc), sy = Math.round(cy + (y - cy - oy) / sy0);
         if (!inM(m, sx, sy)) continue;
         const j = (y * W + x) * 4, si = (sy * W + sx) * 4;
         D[j] = O[si]; D[j + 1] = O[si + 1]; D[j + 2] = O[si + 2];
@@ -648,21 +651,27 @@
       if (contrast(m) < minC) continue;
       const lx = m.cx / S, ly = m.cy / S, rad = Math.max(m.bw, m.bh) / 2 / S;
       if (diffs.some((d) => Math.hypot(d.x - lx, d.y - ly) < rad + d.r + 34)) continue;
-      const op = ops[I(ops.length)];
+      let op = ops[I(ops.length)];
+      if (op === 'recolor' && diffs.filter((d) => d.op === 'recolor').length >= 2 && tries < 2000) op = noColor[I(noColor.length)];
       const pad = Math.ceil(Math.max(m.bw, m.bh) * 2.3) + 8; // 옆에 붙이는 경우까지 되돌릴 수 있게 넉넉히
       const restore = backup(m.minx - pad, m.miny - pad, m.maxx + pad, m.maxy + pad);
       let hx = m.cx, hy = m.cy, hr = rad;
-      const mp = Math.ceil(Math.max(m.bw, m.bh) * 0.25) + 4; let rx0 = m.minx - mp, ry0 = m.miny - mp, rx1 = m.maxx + mp, ry1 = m.maxy + mp;
+      const mp = Math.ceil(Math.max(m.bw, m.bh) * 0.35) + 6; let rx0 = m.minx - mp, ry0 = m.miny - mp, rx1 = m.maxx + mp, ry1 = m.maxy + mp;
       const ct = contrast(m);
-      if (ct < 60 || ((op === 'remove' || op === 'shrink') && ct < 80)) { restore(); continue; } // 지우기는 주변과 아주 다른 물건만
+      if (ct < 60 || ((op === 'remove' || op === 'shrink' || op === 'stretch') && ct < 80)) { restore(); continue; } // 지우는 과정이 있는 변화는 주변과 아주 다른 물건만
       if (op === 'recolor') recolor(m);
       else if (op === 'remove') fillRemove(m, 2);
       else if (op === 'grow') paste(m, 0, 0, 1.4);
+      else if (op === 'stretch') { fillRemove(m, 2); if (rng() < 0.5) paste(m, 0, 0, 1.55, 0.8); else paste(m, 0, 0, 0.8, 1.55); }
       else if (op === 'shrink') { fillRemove(m, 2); paste(m, 0, 0, 0.62); }
       else { // dup: 바로 옆 비슷한 바탕에 하나 더
-        const ang = R(0, Math.PI * 2), dist = Math.max(m.bw, m.bh) * R(1.3, 1.8), ox = Math.cos(ang) * dist, oy = Math.sin(ang) * dist;
+        const ang = R(0, Math.PI * 2), dist = Math.max(m.bw, m.bh) * R(1.15, 1.6), ox = Math.cos(ang) * dist, oy = Math.sin(ang) * dist;
         const tx = m.cx + ox, ty = m.cy + oy;
         if (tx - m.bw < 2 || ty - m.bh < 2 || tx + m.bw > W - 2 || ty + m.bh > H - 2) { restore(); continue; }
+        // 교묘하게: 붙일 자리의 바탕이 원래 물건 주변 바탕과 비슷할 때만 (하늘·물 위에 둥둥 뜨지 않게)
+        const avgAt = (x0, y0, x1, y1, skipMask) => { let r = 0, g = 0, b = 0, n = 0; for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y += 2) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x += 2) { if (skipMask && inM(m, x, y)) continue; const j = (y * W + x) * 4; r += O[j]; g += O[j + 1]; b += O[j + 2]; n++; } return n ? [r / n, g / n, b / n] : [0, 0, 0]; };
+        const e = 6, src = avgAt(m.minx - e, m.miny - e, m.maxx + e, m.maxy + e, true), dst = avgAt(Math.floor(m.minx + ox), Math.floor(m.miny + oy), Math.ceil(m.maxx + ox), Math.ceil(m.maxy + oy), false);
+        if (Math.abs(src[0] - dst[0]) + Math.abs(src[1] - dst[1]) + Math.abs(src[2] - dst[2]) > 70) { restore(); continue; }
         paste(m, ox, oy, 1); hx = tx; hy = ty; hr = rad;
         rx0 = Math.min(rx0, Math.floor(m.minx + ox) - 4); ry0 = Math.min(ry0, Math.floor(m.miny + oy) - 4); rx1 = Math.max(rx1, Math.ceil(m.maxx + ox) + 4); ry1 = Math.max(ry1, Math.ceil(m.maxy + oy) + 4);
       }

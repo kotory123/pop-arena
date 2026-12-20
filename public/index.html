@@ -49,7 +49,7 @@
   <header>
     <div class="logo">POP <b>ARENA</b></div>
     <div id="mission"><span class="lbl">미션</span><canvas id="mIcon" width="56" height="56"></canvas><span class="txt" id="mText">시작하면 미션이 나와요</span><span class="rw" id="mReward"></span><span class="mt" id="mTime"></span></div>
-    <div class="chip"><small>남은 시간</small><strong id="time">150</strong></div>
+    <div class="chip"><small id="timeLbl">남은 시간</small><strong id="time">135</strong></div>
     <div class="chip"><small>내 점수</small><strong id="myScore">0</strong></div>
     <div class="chip" id="teamChip" style="display:none"><small><span style="color:#3f7bff">블루</span> : <span style="color:#ff4f6d">레드</span></small><strong id="teamScore">0 : 0</strong></div>
     <button class="iconbtn" id="soundBtn" aria-label="효과음 켜기 끄기">효과음 ON</button>
@@ -130,6 +130,19 @@
   .op.team0 .nm::before { background: #3f7bff; box-shadow: 0 0 6px #3f7bff; } .op.team1 .nm::before { background: #ff4f6d; box-shadow: 0 0 6px #ff4f6d; }
   .op.ally canvas.mas { filter: drop-shadow(0 0 7px rgba(120,200,255,.9)); }
   .op.ally { cursor: default; }
+  .op.out .cv canvas, .op.out canvas.mas { filter: grayscale(1) brightness(.7); }
+  .op.out .ribbon { background: linear-gradient(90deg, #555, #888, #555); }
+  .op.out .sc { opacity: .6; }
+  body.gameover header, body.gameover #gauge, body.gameover #stage, body.gameover footer, body.gameover .me-card, body.gameover #bgArt { filter: grayscale(1) brightness(.72); transition: filter 1.2s; }
+  #gameOver { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 7; background: rgba(20,20,26,.55); border-radius: 18px; }
+  #gameOver.show { display: flex; }
+  body.gameover #banner { display: none; }
+  #gameOver .go { font-family: 'Black Han Sans', system-ui, sans-serif; font-size: clamp(48px, 9vw, 110px); color: #e9e9ef; letter-spacing: 3px; -webkit-text-stroke: 3px #2a2a33; text-shadow: 0 8px 0 #2a2a33, 0 0 30px rgba(0,0,0,.6); animation: goDrop 1s cubic-bezier(.3,1.5,.5,1) both; }
+  #gameOver .gosub { color: #d7d7df; font-weight: 800; margin-top: 10px; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+  #gameOver .btn { width: auto; padding: 0 22px; margin-top: 14px; }
+  @keyframes goDrop { 0% { transform: translateY(-80px) scale(1.4); opacity: 0; } 60% { opacity: 1; } 75% { transform: translateY(8px) rotate(-2deg); } 100% { transform: none; } }
+  #gauge .gfill.danger { background: linear-gradient(90deg, #ff3b4f, #ff8a3d); animation: pulse .5s infinite alternate; }
+  body.arcade #gauge .gzone, body.arcade #gauge .gmarks { display: none; }
   #lines { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; overflow: visible; }
   #lines path { fill: none; stroke: #ff3b4f; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 10 8; animation: dash .6s linear infinite; filter: drop-shadow(0 0 6px rgba(255,59,79,.8)); }
   #lines circle { fill: #ff3b4f; filter: drop-shadow(0 0 6px rgba(255,59,79,.9)); }
@@ -170,6 +183,7 @@
     <div id="stage">
       <canvas id="board" aria-label="내 게임 판"></canvas>
       <div id="banner"></div>
+      <div id="gameOver"><div class="go">GAME OVER</div><div class="gosub" id="goTime"></div><button class="btn sub" id="goSkip">결과 바로 보기</button></div>
       <div id="meFin"><div class="ribbon2">FINISH</div><canvas width="600" height="600"></canvas><div class="nm"></div><div class="score-red">0</div></div>
       <div id="finale"></div>
 
@@ -185,7 +199,7 @@
   .slot { width: 66px; height: 66px; border-radius: 14px; background: var(--panel); border: 1px dashed var(--line); display: grid; place-items: center; position: relative; cursor: pointer; color: var(--ink); font-family: inherit; padding: 0; }
   .slot.full { border-style: solid; background: var(--panel2); border-color: #fff; }
   .slot.armed { border-color: var(--danger); box-shadow: 0 0 0 2px var(--danger); }
-  .slot canvas { width: 40px; height: 40px; margin-top: -8px; }
+  .slot canvas { width: 54px; height: 54px; }
   .slot .k { position: absolute; top: 3px; left: 6px; font-size: 10px; color: var(--dim); font-weight: 800; }
   .slot .n { position: absolute; bottom: 3px; left: 0; right: 0; font-size: 10px; font-weight: 800; text-align: center; color: var(--dim); }
   #feed { font-size: 12.5px; color: var(--dim); display: flex; flex-direction: column; gap: 2px; height: 66px; overflow: hidden; }
@@ -259,6 +273,8 @@
       <div class="seg" id="segCount"><button data-v="3">3명</button><button data-v="5" class="on">5명</button></div>
       <label class="f">AI 대전: 방식</label>
       <div class="seg" id="segTeam"><button data-v="0" class="on">개인전</button><button data-v="1">팀전 (블루 vs 레드)</button></div>
+      <label class="f">모드</label>
+      <div class="seg" id="segGame"><button data-v="0" class="on">단판 (135초)</button><button data-v="1">아케이드 (살아남기)</button></div>
       <label class="f">AI 대전: 상대 실력</label>
       <div class="seg" id="segLevel"><button data-v="normal" class="on">보통</button><button data-v="hard">고수</button></div>
       <div class="rules">
@@ -267,6 +283,7 @@
         <div class="bonus" id="groupTable"></div>
         <div style="margin-top:6px">· 더 터뜨릴 곳이 없으면 끝. <b>남은 구슬 1개마다</b> 마무리 점수가 달라요. <b>10개 이하 · 5개 이하</b>로 남기면 보너스가 크게 붙어요 (시간 초과 시 없음)</div>
         <div style="margin-top:2px">· 빈 줄이 생기면 남은 줄이 <b>오른쪽</b>으로 붙어요 · 팀전은 팀원 점수를 모두 더해 겨뤄요</div>
+        <div style="margin-top:2px">· <b>아케이드</b>: 가로 9칸, 5.6초마다 아래에서 한 줄이 올라오고, 10라운드마다 1초씩 빨라져요. 꼭대기에 닿으면 탈락, 최후의 1인(팀전은 마지막까지 남은 팀) 승리. 아이템은 한줄 쌓기 · 블라인드</div>
         <div class="bonus" id="bonusTable"></div>
         <div style="margin-top:6px">· 미션을 깨거나 아이템 구슬을 터뜨리면 아이템을 얻어요</div>
         <div>· <b>상대 판을 누르면 빨간 선으로 공격 대상</b>이 정해지고, 공격 아이템은 그 상대에게 날아가요</div>
@@ -288,6 +305,7 @@
       <div id="lobbyIn" style="display:none">
         <p>방 코드</p>
         <div class="codebox" id="roomCode">----</div>
+        <div class="lobby-team" id="lobbyGame"><button data-v="0">단판</button><button data-v="1">아케이드</button></div>
         <div class="lobby-team" id="lobbyMode"><button data-v="0">개인전</button><button data-v="1">팀전</button></div>
         <div id="lobbyList"></div>
         <button class="btn sub" id="teamSwap" style="display:none">내 팀 바꾸기</button>
@@ -364,8 +382,14 @@
 <script>
 {
   // ================= 설정 =================
-  const COLS = 14, ROWS = 12, NCOLORS = 5, GAME_TIME = 150, ITEM_CELLS = 8, MAX_ITEMS = 3;
-  const TOTAL = COLS * ROWS;
+  // 단판: 가로 14칸, 135초 · 아케이드: 가로 9칸, 아래에서 줄이 올라오고 꼭대기에 닿으면 탈락
+  let COLS = 14; const ROWS = 12, NCOLORS = 5, GAME_TIME = 135, ITEM_CELLS = 8, MAX_ITEMS = 3;
+  let TOTAL = COLS * ROWS;
+  const ARCADE_COLS = 9, ARCADE_POOL = ['addrow', 'blind'];
+  let arcade = false, arcadeStart = 0;
+  // 줄 간격: 5.6초에서 시작해 30초마다 조금씩 빨라지고 3.2초까지
+  const rowInterval = (p) => Math.max(2, 5.6 - Math.floor(((p && p.rounds) || 0) / 10) * 1);
+  const itemPool = () => (arcade ? ARCADE_POOL : ITEM_POOL);
   const COLORS = [
     { name: '빨강', base: '#ff4d5e', hi: '#ffb0b8', lo: '#a3202e' },
     { name: '노랑', base: '#ffbb2e', hi: '#ffe6a6', lo: '#b97800' },
@@ -374,13 +398,14 @@
     { name: '보라', base: '#a65cff', hi: '#dcc2ff', lo: '#6227b0' },
   ];
   const ITEMS = {
-    blind:    { name: '블라인드', kind: 'attack', dur: 6, desc: '상대 판을 6초간 가린다' },
+    blind:    { name: '블라인드', kind: 'attack', dur: 4, desc: '상대 판을 4초간 거의 안 보이게 새까맣게 가린다' },
     freeze:   { name: '얼음',     kind: 'attack', dur: 4, desc: '상대가 4초간 터뜨리지 못한다' },
     scramble: { name: '뒤섞기',   kind: 'attack', desc: '상대 판에서 5개 이상 뭉친 덩어리만 남기고 나머지를 전부 흩어 놓는다' },
     shield:   { name: '방어막',   kind: 'self',   desc: '다음 공격 하나를 막는다' },
     sort:     { name: '정렬',     kind: 'zone',   desc: '내 판에서 고른 3×3 칸을 같은 색끼리 모은다' },
     reshuffle:{ name: '새판짜기', kind: 'self',   desc: '내 판 전체를 다시 섞되, 같은 색이 조금 더 잘 붙게 만든다' },
     pick:     { name: '콕 집기',  kind: 'pick',   desc: '내 판에서 고른 구슬 하나를 없앤다' },
+    addrow:   { name: '한줄 쌓기', kind: 'attack', desc: '(아케이드) 상대 판 아래에서 한 줄을 바로 밀어 올린다' },
   };
   const ITEM_POOL = ['blind', 'freeze', 'scramble', 'shield', 'sort', 'reshuffle', 'pick'];
   const SCRAMBLE_KEEP = 5; // 뒤섞기는 이 개수 이상 뭉친 덩어리를 건드리지 않는다
@@ -433,6 +458,30 @@
       while (spots.size < ITEM_CELLS) spots.add(Math.floor(rng() * TOTAL));
       [...spots].forEach((k, i) => { b.cols[Math.floor(k / ROWS)][k % ROWS].item = ITEM_POOL[i % ITEM_POOL.length]; });
       return b;
+    }
+    static generateArcade(seed) {
+      const rng = mulberry32(seed), b = new Board();
+      for (let x = 0; x < COLS; x++) {
+        const col = [];
+        for (let y = 0; y < ROWS; y++) col.push(y < ROWS - 6 ? null : { id: ++cellId, c: Math.floor(rng() * NCOLORS), item: null, px: x, py: y - ROWS - 2 - x * 0.2, vy: 0, s: 1 });
+        b.cols.push(col);
+      }
+      for (let k = 0; k < 2; k++) { const x = Math.floor(rng() * COLS), y = ROWS - 1 - Math.floor(rng() * 5); b.cols[x][y].item = ARCADE_POOL[k % 2]; }
+      return b;
+    }
+    colHeight(x) { let n = 0; for (const c of this.cols[x]) if (c) n++; return n; }
+    maxHeight() { let m = 0; for (let x = 0; x < COLS; x++) m = Math.max(m, this.colHeight(x)); return m; }
+    // 아래에서 새 줄 하나를 밀어 올린다. 이미 꼭대기까지 찬 줄이 있으면 false (탈락)
+    pushRow() {
+      for (let x = 0; x < COLS; x++) if (this.cols[x][0]) return false;
+      const itemAt = Math.random() < 0.22 ? Math.floor(Math.random() * COLS) : -1;
+      for (let x = 0; x < COLS; x++) {
+        const col = this.cols[x]; col.shift();
+        col.push({ id: ++cellId, c: Math.floor(Math.random() * NCOLORS), item: x === itemAt ? ARCADE_POOL[Math.floor(Math.random() * ARCADE_POOL.length)] : null, px: x, py: ROWS + 0.2, vy: 0, s: 1 });
+      }
+      // 아래로 떨어져야 할 빈 칸이 생기지 않게 다시 정리
+      for (const col of this.cols) { const keep = col.filter(Boolean); for (let y = 0; y < ROWS; y++) col[y] = null; for (let i = 0; i < keep.length; i++) col[ROWS - keep.length + i] = keep[i]; }
+      return true;
     }
     clone() { const b = new Board(); b.cols = this.cols.map((col) => col.map((c) => (c ? { ...c, id: ++cellId } : null))); return b; }
     at(x, y) { return x >= 0 && y >= 0 && x < COLS && y < ROWS ? this.cols[x][y] : null; }
@@ -723,7 +772,7 @@
 
   // 배경음: POP ARENA용으로 새로 만든 루프 (A단조, 4마디 반복). 남은 시간이 적으면 빨라진다.
   const Music = {
-    on: store.get('pa_music', '1') === '1', playing: false, step: 0, next: 0, timer: null, fast: false, out: null, noise: null,
+    sad: false, on: store.get('pa_music', '1') === '1', playing: false, step: 0, next: 0, timer: null, fast: false, out: null, noise: null,
     start() {
       if (!this.on || this.playing) return;
       const ac = audioCtx(); if (!ac) return;
@@ -742,7 +791,7 @@
       const ac = actx; if (!ac || !this.out) return;
       while (this.next < ac.currentTime + 0.12) {
         this.play(this.step, this.next);
-        this.next += 60 / (this.fast ? 172 : 144) / 4;
+        this.next += 60 / (this.sad ? 66 : this.fast ? 172 : 144) / 4;
         this.step = (this.step + 1) % 64;
       }
     },
@@ -785,7 +834,18 @@
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + dur * 0.95); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.05);
       s.connect(f).connect(g).connect(this.out); s.start(t); s.stop(t + dur + 0.1);
     },
+    // 탈락했을 때: 느리고 쓸쓸한 단조 (Am - F - Dm - E), 한 음씩 떨어지는 멜로디
+    playSad(step, t) {
+      const bar = Math.floor(step / 16) % 4, s = step % 16;
+      const roots = [45, 41, 38, 40], chords = [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]];
+      if (s === 0) { this.note(roots[bar] - 12, t, 3.4, 'sine', 0.22); for (const n of chords[bar]) this.note(n, t, 3.4, 'triangle', 0.035); }
+      if (s === 0 || s === 8) this.kick(t);
+      const mel = [[76, 74, 72, 71], [72, 71, 69, 67], [69, 67, 65, 64], [68, 69, 71, 64]][bar];
+      if (s % 4 === 0) this.note(mel[s / 4], t, 0.9, 'sine', 0.07);
+      if (s % 4 === 2 && bar === 3) this.note(mel[(s - 2) / 4] + 12, t, 0.6, 'sine', 0.025);
+    },
     play(step, t) {
+      if (this.sad) { this.playSad(step, t); return; }
       const bar = Math.floor(step / 16), s = step % 16, hot = this.fast;
       // Am - F - Dm - E : 마지막 E장조에서 긴장감이 확 올라간다 (POP ARENA용 새 루프)
       const roots = [45, 41, 38, 40];
@@ -822,7 +882,7 @@
   let teamMode = false;
   const TEAM_NAMES = ['블루팀', '레드팀'], TEAM_COLORS = ['#3f7bff', '#ff4f6d'];
   const sameTeam = (a, b) => teamMode && a && b && a.team === b.team;
-  const settings = { team: false, count: 5, level: 'normal', nick: store.get('pa_nick', ''), avatar: (Number(store.get('pa_avatar', '0')) || 0) % 8 };
+  const settings = { arcade: false, team: false, count: 5, level: 'normal', nick: store.get('pa_nick', ''), avatar: (Number(store.get('pa_avatar', '0')) || 0) % 8 };
 
   function makePlayer(i, name, isBot, board, skill) {
     return { team: 0, avatar: i % 8, isRemote: false, netId: 0, mood: 'idle', moodUntil: 0, id: i, name, isBot, board, skill, popScore: 0, bonus: 0, score: 0, items: [], fx: { blind: 0, freeze: 0, shield: false }, done: false, left: TOTAL, nextAt: 0, best: 0, el: null, mini: null };
@@ -830,8 +890,13 @@
 
   // ================= 경기 흐름 =================
   function startMatch(online) {
-    const proto = Board.generate(online ? online.seed : (Math.random() * 1e9) | 0);
+    arcade = online ? !!online.arcade : settings.arcade;
+    COLS = arcade ? ARCADE_COLS : 14; TOTAL = COLS * ROWS;
+    const seed0 = online ? online.seed : (Math.random() * 1e9) | 0;
+    const proto = arcade ? Board.generateArcade(seed0) : Board.generate(seed0);
     mode = online ? 'online' : 'ai';
+    document.body.classList.remove('gameover'); $('gameOver').classList.remove('show'); Music.sad = false;
+    document.body.classList.toggle('arcade', arcade);
     teamMode = online ? !!online.team : settings.team;
     if (online) {
       players = online.players.map((info, i) => {
@@ -856,7 +921,7 @@
     $('lobbyOv').classList.add('hidden');
     armedSlot = -1; zoneSlot = -1; floaters = []; parts = []; mission = null; missionWait = 1.5;
     $('feed').innerHTML = '';
-    buildOpponents(); renderSlots(); setMissionIdle('곧 첫 미션이 나와요');
+    resize(); buildOpponents(); renderSlots(); setMissionIdle(arcade ? '아케이드: 줄이 꼭대기에 닿으면 탈락! 큰 덩어리(8개+)를 터뜨리면 아이템' : '곧 첫 미션이 나와요');
     $('startOv').classList.add('hidden'); $('endOv').classList.add('hidden'); $('finale').classList.remove('show');
     state = 'count';
     const ov = $('countOv'); ov.classList.remove('hidden');
@@ -865,7 +930,8 @@
       n--;
       if (n > 0) { $('count').textContent = n; sfx.count(false); return; }
       clearInterval(iv); ov.classList.add('hidden'); sfx.count(true);
-      state = 'play'; endAt = nowS() + (online ? online.duration : GAME_TIME);
+      state = 'play'; endAt = arcade ? Infinity : nowS() + (online ? online.duration : GAME_TIME);
+      if (arcade) { arcadeStart = nowS(); for (const p of players) { p.out = false; p.rounds = 0; p.rowAt = arcadeStart + rowInterval(p); } }
       for (const p of players) if (p.isBot) p.nextAt = nowS() + 1 + Math.random() * 1.5;
       log('<b>경기 시작!</b>');
       Music.fast = false; Music.start();
@@ -874,17 +940,17 @@
 
 
   // 팀전 결과: 두 팀 합계와 이긴 팀
-  function showTeamBar(totals, myTeam) {
+  function showTeamBar(totals, myTeam, forceWin) {
     const bar = $('teamBar');
     if (!totals) { bar.classList.remove('show'); bar.innerHTML = ''; return; }
-    const win = totals[0] === totals[1] ? -1 : totals[0] > totals[1] ? 0 : 1;
+    const win = forceWin !== undefined ? forceWin : totals[0] === totals[1] ? -1 : totals[0] > totals[1] ? 0 : 1;
     bar.innerHTML = [0, 1].map((k) => '<div class="tb t' + k + (win === k ? ' win' : '') + '"><b>' + ['블루팀', '레드팀'][k] + (k === myTeam ? ' (우리 팀)' : '') + '</b><span>' + totals[k].toLocaleString() + '</span></div>').join('<div class="vs">VS</div>');
     bar.classList.add('show');
     showTeamBar.title = win < 0 ? '무승부!' : win === myTeam ? '우리 팀 승리!' : ['블루팀', '레드팀'][win] + ' 승리';
   }
   let resultChars = [];
   function showResults(entries, sub, delay = 600) {
-    const ranked = entries.slice().sort((a, b) => b.score - a.score);
+    const ranked = entries[0] && entries[0].rank !== undefined ? entries.slice().sort((a, b) => a.rank - b.rank) : entries.slice().sort((a, b) => b.score - a.score);
     const myRank = ranked.findIndex((e) => e.isMe) + 1;
     $('endTitle').textContent = myRank === 1 ? 'VICTORY!' : myRank + '등!';
     if ($('teamBar').classList.contains('show')) $('endTitle').textContent = showTeamBar.title;
@@ -899,7 +965,7 @@
         const crown = document.createElement('div'); crown.className = 'crown'; crown.textContent = i === 0 ? '★ WINNER ★' : '';
         const nm = document.createElement('div'); nm.className = 'name'; nm.textContent = e.name + (e.isMe && e.name !== '나' ? ' (나)' : '');
         const sc = document.createElement('div'); sc.className = 'score-red'; sc.textContent = '0'; sc.dataset.to = e.score;
-        const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = (e.done ? 'CLEAR · ' : '') + '남은 ' + e.left + '개';
+        const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = e.meta || ((e.done ? 'CLEAR · ' : '') + '남은 ' + e.left + '개');
         const base = document.createElement('div'); base.className = 'base'; base.textContent = i + 1;
         box.append(crown, cv, nm, sc, meta, base); pod.appendChild(box);
         resultChars.push({ cv, avatar: e.avatar, mood, size: 200 });
@@ -928,10 +994,10 @@
     }, delay);
   }
   function drawMeFin(t) {
-    const box = $('meFin'), on = !!me && (me.done || state === 'end' || state === 'wait') && players.length > 0;
+    const box = $('meFin'), on = !!me && ((me.done && !arcade) || state === 'end' || state === 'wait') && players.length > 0;
     if (box.classList.contains('show') !== on) {
       box.classList.toggle('show', on); $('banner').style.visibility = on ? 'hidden' : '';
-      if (on) { box.querySelector('.nm').textContent = me.name; box.querySelector('.ribbon2').textContent = me.done && me.left === 0 ? 'PERFECT!' : 'FINISH'; box.querySelector('.ribbon2').style.animation = 'none'; void box.offsetWidth; box.querySelector('.ribbon2').style.animation = ''; }
+      if (on) { box.querySelector('.nm').textContent = me.name; box.querySelector('.ribbon2').textContent = arcade ? (me.out ? 'GAME OVER' : 'SURVIVOR') : me.done && me.left === 0 ? 'PERFECT!' : 'FINISH'; box.querySelector('.ribbon2').style.animation = 'none'; void box.offsetWidth; box.querySelector('.ribbon2').style.animation = ''; }
     }
     if (!on) return;
     box.classList.toggle('over', state !== 'play');
@@ -1039,8 +1105,8 @@
       if (g.length >= 13) { shakeAmt = Math.max(shakeAmt, g.length * 0.7); sfx.big(); }
       if (g.length >= 7) setMood(me, 'happy', 1.2);
       sfx.pop(g.length);
-      checkMission(color, g.length);
-    } else if (g.length >= 7) { setMood(p, 'happy', 1.2); if (Math.random() < 0.25) giveItem(p, ITEM_POOL[Math.floor(Math.random() * 3)], '미션'); }
+      if (arcade) { if (g.length >= 8) giveItem(me, ARCADE_POOL[Math.floor(Math.random() * 2)], g.length + '개 덩어리'); } else checkMission(color, g.length);
+    } else if (g.length >= 7) { setMood(p, 'happy', 1.2); if (Math.random() < 0.25) giveItem(p, arcade ? ARCADE_POOL[Math.floor(Math.random() * 2)] : ITEM_POOL[Math.floor(Math.random() * 3)], '미션'); }
     p.board.collapse();
     afterMove(p);
     return true;
@@ -1051,6 +1117,7 @@
 
   function afterMove(p) {
     p.left = p.board.remaining();
+    if (arcade) return; // 아케이드는 더 터뜨릴 곳이 없어도 끝나지 않는다 (줄이 꼭대기에 닿아야 탈락)
     if (!p.done && !p.board.hasMoves()) {
       p.done = true;
       p.bonus = finishBonus(p.left);
@@ -1061,6 +1128,67 @@
       if (p === me) sendState(true);
       if (mode === 'ai' && players.every((q) => q.done)) setTimeout(endMatch, 900);
     }
+  }
+
+  // 아케이드: 줄 밀어 올리기 · 탈락
+  function pushRowFor(p, byAttack) {
+    if (!arcade || p.out || state !== 'play') return;
+    if (!p.board.pushRow()) { eliminate(p); return; }
+    p.left = p.board.remaining();
+    if (p === me) {
+      tone(byAttack ? 140 : 190, 0.16, 'square', byAttack ? 0.12 : 0.06, 0, 90);
+      shakeAmt = Math.max(shakeAmt, byAttack ? 7 : 2.5);
+      if (me.board.maxHeight() >= ROWS - 2) { tone(880, 0.09, 'square', 0.08); tone(660, 0.12, 'square', 0.08, 0.1); }
+      sendState(true);
+    }
+  }
+  function eliminate(p) {
+    if (p.out) return;
+    p.out = true; p.done = true; p.outAt = nowS(); p.fx.blind = 0; p.fx.freeze = 0;
+    setMood(p, 'hit', 99);
+    logRaw('<b>' + esc(p.name) + '</b> 탈락! (생존 ' + fmtTime(p.outAt - arcadeStart) + ')', p === me ? 'hit' : '');
+    if (p === me) { gameOverMe(); sendState(true); }
+    checkArcadeEnd();
+  }
+  const fmtTime = (sec) => { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+  function aliveSides() {
+    const alive = players.filter((q) => !q.out);
+    return teamMode ? new Set(alive.map((q) => q.team)).size : alive.length;
+  }
+  function checkArcadeEnd() {
+    if (mode !== 'ai' || state !== 'play') return;
+    if (me.out && $('gameOver').classList.contains('show') && !(teamMode && players.some((q) => q !== me && q.team === me.team && !q.out))) $('goSkip').style.display = '';
+    if (aliveSides() <= 1) setTimeout(arcadeEnd, 1600);
+  }
+  // 내가 탈락: 상대 칸만 빼고 화면이 회색으로 물들고, GAME OVER와 함께 슬픈 음악
+  function gameOverMe() {
+    document.body.classList.add('gameover');
+    $('goTime').textContent = '살아남은 시간 ' + fmtTime(me.outAt - arcadeStart) + ' · 점수 ' + me.score.toLocaleString();
+    $('goSkip').style.display = mode === 'ai' && !(teamMode && players.some((q) => q !== me && q.team === me.team && !q.out)) ? '' : 'none';
+    $('gameOver').classList.add('show');
+    sfx.bad(); tone(392, 0.5, 'triangle', 0.12); tone(311, 0.6, 'triangle', 0.12, 0.35); tone(262, 1.2, 'triangle', 0.12, 0.75);
+    Music.stop(); setTimeout(() => { if (state === 'play' || state === 'wait') { Music.sad = true; Music.start(); } }, 1400);
+    armedSlot = -1; zoneSlot = -1; renderSlots();
+  }
+  function arcadeEnd(results) {
+    if (state === 'end') return;
+    state = 'end'; Music.stop(); Music.sad = false;
+    $('gameOver').classList.remove('show');
+    const online = !!results;
+    $('toLobbyBtn').style.display = online ? '' : 'none'; $('againBtn').style.display = online ? 'none' : ''; $('menuBtn').style.display = online ? 'none' : '';
+    let list;
+    if (online) list = results.map((r) => ({ name: r.name, avatar: (r.avatar | 0) % 8, score: r.score, out: !!r.out, outAt: r.outAt || 0, team: r.team | 0, isMe: r.id === Net.id }));
+    else list = players.map((q) => ({ name: q.name, avatar: q.avatar, score: q.score, out: !!q.out, outAt: q.out ? q.outAt - arcadeStart : 1e9, team: q.team, isMe: q === me }));
+    // 순위: 살아남은 사람 → 늦게 탈락한 사람 → 점수
+    list.sort((a, b) => (a.out - b.out) || (b.outAt - a.outAt) || (b.score - a.score));
+    list.forEach((e, i) => { e.rank = i; e.left = 0; e.done = !e.out; e.meta = e.out ? '탈락 · 생존 ' + fmtTime(online ? e.outAt / 1000 : e.outAt) : '끝까지 생존!'; });
+    showFinale(list[0] && list[0].isMe && !teamMode ? 'WINNER' : 'GAME SET');
+    renderOpponents();
+    if (teamMode) {
+      const aliveTeam = list.find((e) => !e.out); const lastTeam = aliveTeam ? aliveTeam.team : list[0].team;
+      showTeamBar([0, 1].map((k) => list.filter((e) => e.team === k).reduce((a, e) => a + e.score, 0)), me.team, lastTeam);
+    } else showTeamBar(null);
+    showResults(list, '아케이드 · ' + (me.out ? '탈락 · 생존 ' + fmtTime(me.outAt - arcadeStart) : '끝까지 살아남았어요!') + ' · 내 점수 ' + me.score.toLocaleString(), 3400);
   }
 
   function giveItem(p, type, from) {
@@ -1087,6 +1215,7 @@
         if (type === 'blind') target.fx.blind = t + def.dur;
         if (type === 'freeze') target.fx.freeze = t + def.dur;
         if (type === 'scramble') { target.board.scramble(); afterMove(target); }
+        if (type === 'addrow') pushRowFor(target, true);
         const hitMe = target === me;
         logRaw('<b>' + esc(p.name) + '</b> → <b>' + esc(target.name) + '</b> : ' + def.name, hitMe ? 'hit' : '');
         setMood(target, 'hit', 1.5);
@@ -1156,7 +1285,7 @@
     if (m.type === 'welcome') { Net.id = m.id; Net.send({ type: 'hello', name: settings.nick || '플레이어', avatar: settings.avatar }); }
     else if (m.type === 'error') { note('lobbyNote', m.msg, true); }
     else if (m.type === 'room') { Net.room = m; renderLobby(); }
-    else if (m.type === 'start') { startMatch({ seed: m.seed, duration: m.duration, players: m.players, team: !!(m.opts && m.opts.team) }); }
+    else if (m.type === 'start') { startMatch({ seed: m.seed, duration: m.duration, players: m.players, team: !!(m.opts && m.opts.team), arcade: !!(m.opts && m.opts.arcade) }); }
     else if (m.type === 'peer') {
       const p = byNet(m.id); if (!p || mode !== 'online') return;
       const t = nowS();
@@ -1164,7 +1293,8 @@
       if (m.grid) p.board = Board.fromGrid(m.grid);
       p.fx.blind = m.fx && m.fx.blind ? t + 0.6 : 0; p.fx.freeze = m.fx && m.fx.freeze ? t + 0.6 : 0; p.fx.shield = !!(m.fx && m.fx.shield);
       if (m.mood && m.mood !== 'idle') setMood(p, m.mood, 0.6);
-      if (m.done && !p.done) { p.done = true; logRaw('<b>' + esc(p.name) + '</b> CLEAR · 남은 ' + p.left + '개', 'good'); }
+      if (arcade && m.out && !p.out) { p.out = true; p.done = true; p.outAt = t; setMood(p, 'hit', 99); logRaw('<b>' + esc(p.name) + '</b> 탈락!', ''); }
+      else if (!arcade && m.done && !p.done) { p.done = true; logRaw('<b>' + esc(p.name) + '</b> CLEAR · 남은 ' + p.left + '개', 'good'); }
     }
     else if (m.type === 'attacked') { receiveAttack(byNet(m.from), m.item); }
     else if (m.type === 'event') {
@@ -1172,7 +1302,7 @@
       if (m.item === 'blocked') { log('<b>' + esc(b.name) + '</b>의 방어막이 <b>' + esc(a.name) + '</b>의 공격을 막음'); zapBetween(a, b, 'blocked'); }
       else { logRaw('<b>' + esc(a.name) + '</b> → <b>' + esc(b.name) + '</b> : ' + ITEMS[m.item].name, b === me ? 'hit' : ''); if (b !== me) setMood(b, 'hit', 1.5); zapBetween(a, b, m.item); }
     }
-    else if (m.type === 'peerLeft') { const p = byNet(m.id); if (p) { p.done = true; p.name += ' (나감)'; if (p.el) p.el.querySelector('.nm').textContent = p.name; } }
+    else if (m.type === 'peerLeft') { const p = byNet(m.id); if (p) { p.done = true; if (arcade) { p.out = true; p.outAt = nowS(); } p.name += ' (나감)'; if (p.el) p.el.querySelector('.nm').textContent = p.name; } }
     else if (m.type === 'end') { onlineEnd(m.results); }
   }
   function onNetClosed() {
@@ -1188,6 +1318,7 @@
     if (type === 'blind') me.fx.blind = t + ITEMS.blind.dur;
     if (type === 'freeze') me.fx.freeze = t + ITEMS.freeze.dur;
     if (type === 'scramble') { me.board.scramble(); afterMove(me); }
+    if (type === 'addrow') pushRowFor(me, true);
     Net.send({ type: 'hit', from: from.netId, item: type });
     setMood(me, 'hit', 1.5);
     sfx.hit(); flashUntil = t + 0.35; showBanner(esc(from.name) + '의 ' + ITEMS[type].name + '!', 1.2);
@@ -1198,10 +1329,11 @@
     const t = nowS();
     if (!force && t < netSendAt) return;
     netSendAt = t + 0.25;
-    Net.send({ type: 'state', score: me.score, left: me.board.remaining(), done: me.done, items: me.items.length, grid: me.board.toGrid(), fx: { blind: me.fx.blind > t, freeze: me.fx.freeze > t, shield: me.fx.shield }, mood: moodOf(me) });
+    Net.send({ type: 'state', out: !!me.out, score: me.score, left: me.board.remaining(), done: me.done, items: me.items.length, grid: me.board.toGrid(), fx: { blind: me.fx.blind > t, freeze: me.fx.freeze > t, shield: me.fx.shield }, mood: moodOf(me) });
   }
 
   function onlineEnd(results) {
+    if (arcade) { arcadeEnd(results); return; }
     state = 'end'; Music.stop();
     $('againBtn').style.display = 'none'; $('menuBtn').style.display = 'none'; $('toLobbyBtn').style.display = '';
     for (const r of results) { const p = byNet(r.id); if (p) { p.score = r.score; p.left = r.left; p.done = p.done || r.done; } }
@@ -1232,6 +1364,7 @@
     }
     const host = r.hostId === Net.id;
     $('lobbyMode').querySelectorAll('button').forEach((b) => { b.classList.toggle('on', (b.dataset.v === '1') === !!r.teamMode); b.disabled = !host; });
+    $('lobbyGame').querySelectorAll('button').forEach((b) => { b.classList.toggle('on', (b.dataset.v === '1') === !!r.arcade); b.disabled = !host; });
     $('teamSwap').style.display = r.teamMode ? '' : 'none';
     $('roomStartBtn').style.display = host ? '' : 'none';
     $('roomStartBtn').disabled = r.players.length < 2;
@@ -1278,7 +1411,7 @@
     if (p.done || t < p.nextAt) return;
     if (p.fx.freeze > t) { p.nextAt = p.fx.freeze + 0.2; return; }
     let delay = (settings.level === 'hard' ? 0.95 : 1.45) * (0.75 + Math.random() * 0.6);
-    if (p.fx.blind > t) delay *= 2.4;
+    if (p.fx.blind > t) delay *= 2.8;
     p.nextAt = t + delay;
     if (p.items.length && Math.random() < 0.3) {
       const type = p.items[0];
@@ -1341,23 +1474,36 @@
     c.fill(); c.restore();
   }
 
-  const ITEM_COLORS = { blind: ['#b98cff', '#5a22c8'], freeze: ['#8ae4ff', '#0f7fd0'], scramble: ['#ffc07a', '#e0541a'], shield: ['#8cf0b8', '#109a5a'], sort: ['#ff9fd0', '#d02a82'], reshuffle: ['#9ff0e0', '#119c8a'], pick: ['#ffb0b0', '#d0283c'] };
+  const ITEM_COLORS = { blind: ['#c9a6ff', '#4b17b8'], freeze: ['#bff3ff', '#0b86d8'], scramble: ['#ffd08a', '#e2540c'], shield: ['#a8f5c4', '#0c8f45'], sort: ['#fff2a0', '#d9a400'], reshuffle: ['#ffb3ea', '#c4168f'], pick: ['#ff9b9b', '#b3121f'], addrow: ['#e4ff9e', '#4d8a00'] };
+  // 테두리 모양도 아이템마다 다르게: 원 · 육각형 · 마름모 · 방패 · 둥근 네모 · 별 · 세모
+  function itemShape(c, type, cx, cy, r) {
+    c.beginPath();
+    const poly = (n, rot, rr) => { for (let i = 0; i < n; i++) { const a = rot + i * Math.PI * 2 / n; c[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } c.closePath(); };
+    if (type === 'freeze') poly(6, Math.PI / 6, r);
+    else if (type === 'scramble') poly(4, 0, r * 1.08);
+    else if (type === 'pick') poly(3, -Math.PI / 2, r * 1.12);
+    else if (type === 'addrow') poly(5, -Math.PI / 2, r * 1.04);
+    else if (type === 'shield') { c.moveTo(cx, cy - r); c.lineTo(cx + r * 0.92, cy - r * 0.62); c.quadraticCurveTo(cx + r * 0.9, cy + r * 0.55, cx, cy + r); c.quadraticCurveTo(cx - r * 0.9, cy + r * 0.55, cx - r * 0.92, cy - r * 0.62); c.closePath(); }
+    else if (type === 'sort') { const k = r * 0.86, q = r * 0.28; c.moveTo(cx - k + q, cy - k); c.arcTo(cx + k, cy - k, cx + k, cy + k, q); c.arcTo(cx + k, cy + k, cx - k, cy + k, q); c.arcTo(cx - k, cy + k, cx - k, cy - k, q); c.arcTo(cx - k, cy - k, cx + k, cy - k, q); c.closePath(); }
+    else if (type === 'reshuffle') { for (let i = 0; i < 16; i++) { const a = -Math.PI / 2 + i * Math.PI / 8, rr = i % 2 ? r * 0.8 : r; c[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } c.closePath(); }
+    else c.arc(cx, cy, r, 0, Math.PI * 2);
+  }
   function drawItemOrb(c, type, cx, cy, size) {
     const r = size / 2, [hi, lo] = ITEM_COLORS[type] || ['#ddd', '#888'];
     // 금속 테두리
     const ring = c.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-    ring.addColorStop(0, '#fff7d6'); ring.addColorStop(0.5, '#c9a24a'); ring.addColorStop(1, '#fff1b8');
-    c.fillStyle = ring; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+    ring.addColorStop(0, '#ffffff'); ring.addColorStop(0.5, lo); ring.addColorStop(1, '#ffffff');
+    c.fillStyle = ring; itemShape(c, type, cx, cy, r); c.fill();
     const g = c.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.05, cx, cy, r * 0.86);
     g.addColorStop(0, '#fff'); g.addColorStop(0.25, hi); g.addColorStop(1, lo);
-    c.fillStyle = g; c.beginPath(); c.arc(cx, cy, r * 0.84, 0, Math.PI * 2); c.fill();
-    c.save(); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = r * 0.15;
-    drawItemIcon(c, type, cx, cy + r * 0.04, r * 1.05, '#fff');
+    c.fillStyle = g; itemShape(c, type, cx, cy, r * 0.82); c.fill();
+    c.save(); c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = r * 0.18;
+    drawItemIcon(c, type, cx, cy + (type === 'pick' ? r * 0.14 : r * 0.02), r * (type === 'pick' ? 0.95 : 1.15), '#fff');
     c.restore();
     c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(cx - r * 0.25, cy - r * 0.5, r * 0.42, r * 0.17, -0.3, 0, Math.PI * 2); c.fill();
   }
   function drawItemIcon(c, type, cx, cy, s, color) {
-    c.save(); c.translate(cx, cy); c.strokeStyle = color; c.fillStyle = color; c.lineWidth = s * 0.11; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.save(); c.translate(cx, cy); c.strokeStyle = color; c.fillStyle = color; c.lineWidth = s * 0.14; c.lineCap = 'round'; c.lineJoin = 'round';
     const r = s * 0.42;
     if (type === 'blind') {
       c.beginPath(); c.moveTo(-r, 0); c.quadraticCurveTo(0, -r * 0.9, r, 0); c.quadraticCurveTo(0, r * 0.9, -r, 0); c.stroke();
@@ -1381,10 +1527,15 @@
       c.beginPath(); c.arc(0, 0, r * 0.78, Math.PI * 1.15, Math.PI * 1.95); c.stroke();
       for (const a of [Math.PI * 0.95, Math.PI * 1.95]) { const x = Math.cos(a) * r * 0.78, y = Math.sin(a) * r * 0.78; c.beginPath(); c.moveTo(x - r * 0.28, y - r * 0.05); c.lineTo(x, y + r * 0.02); c.lineTo(x + r * 0.05, y - r * 0.3); c.stroke(); }
       c.beginPath(); c.arc(0, 0, r * 0.2, 0, Math.PI * 2); c.fill();
+    } else if (type === 'addrow') {
+      // 한 줄 + 위로 올리는 화살표
+      c.fillRect(-r * 0.9, r * 0.45, r * 1.8, r * 0.38);
+      c.beginPath(); c.moveTo(0, r * 0.25); c.lineTo(0, -r * 0.85); c.moveTo(-r * 0.5, -r * 0.35); c.lineTo(0, -r * 0.9); c.lineTo(r * 0.5, -r * 0.35); c.stroke();
     } else if (type === 'pick') {
-      // 핀셋과 구슬 하나
-      c.beginPath(); c.arc(r * 0.35, r * 0.4, r * 0.32, 0, Math.PI * 2); c.fill();
-      c.beginPath(); c.moveTo(-r * 0.9, -r * 0.9); c.lineTo(r * 0.12, r * 0.05); c.moveTo(-r * 0.55, -r * 1.0); c.lineTo(r * 0.3, -r * 0.1); c.stroke();
+      // 조준점: 구슬 하나를 콕
+      c.beginPath(); c.arc(0, 0, r * 0.62, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.moveTo(0, -r); c.lineTo(0, -r * 0.35); c.moveTo(0, r); c.lineTo(0, r * 0.35); c.moveTo(-r, 0); c.lineTo(-r * 0.35, 0); c.moveTo(r, 0); c.lineTo(r * 0.35, 0); c.stroke();
+      c.beginPath(); c.arc(0, 0, r * 0.18, 0, Math.PI * 2); c.fill();
     } else if (type === 'shield') {
       c.beginPath(); c.moveTo(0, -r); c.lineTo(r * 0.85, -r * 0.6); c.quadraticCurveTo(r * 0.8, r * 0.55, 0, r); c.quadraticCurveTo(-r * 0.8, r * 0.55, -r * 0.85, -r * 0.6); c.closePath(); c.stroke();
     }
@@ -1458,10 +1609,15 @@
     for (let i = 1; i < ROWS; i++) { ctx.beginPath(); ctx.moveTo(0, i * cs); ctx.lineTo(W, i * cs); ctx.stroke(); }
     if (!me) return;
     const b = me.board;
+    if (arcade && state === 'play' && !me.out && b.maxHeight() >= ROWS - 2) {
+      const a = 0.18 + Math.abs(Math.sin(t * 6)) * 0.22;
+      const dg = ctx.createLinearGradient(0, 0, 0, cs * 2.2); dg.addColorStop(0, 'rgba(255,40,60,' + a + ')'); dg.addColorStop(1, 'rgba(255,40,60,0)');
+      ctx.fillStyle = dg; ctx.fillRect(0, 0, W, cs * 2.2);
+    }
 
     for (let x = 0; x < COLS; x++) for (let y = 0; y < ROWS; y++) {
       const c = b.cols[x][y]; if (!c) continue;
-      if (c.py < y) { c.vy += 60 * dt; c.py = Math.min(y, c.py + c.vy * dt); if (c.py === y) c.vy = 0; } else { c.py = y; c.vy = 0; }
+      if (c.py < y) { c.vy += 60 * dt; c.py = Math.min(y, c.py + c.vy * dt); if (c.py === y) c.vy = 0; } else if (c.py > y) { c.py = Math.max(y, c.py - dt * 9); c.vy = 0; } else { c.vy = 0; }
       c.px += (x - c.px) * Math.min(1, dt * 14);
       c.s += (1 - c.s) * Math.min(1, dt * 10);
     }
@@ -1518,16 +1674,16 @@
     }
     if (me.fx.blind > t) {
       const remain = me.fx.blind - t, fade = Math.min(1, remain / 0.6);
-      ctx.save(); ctx.fillStyle = 'rgba(8,8,14,' + (0.94 * fade) + ')';
+      ctx.save(); ctx.fillStyle = 'rgba(6,6,10,' + (0.985 * fade) + ')';
       ctx.beginPath(); ctx.rect(0, 0, W, H);
-      if (hover) ctx.arc((hover.x + 0.5) * cs, (hover.y + 0.5) * cs, cs * 1.6, 0, Math.PI * 2, true);
+      if (hover) ctx.arc((hover.x + 0.5) * cs, (hover.y + 0.5) * cs, cs * 1.05, 0, Math.PI * 2, true);
       ctx.fill('evenodd');
-      for (let i = 0; i < 8; i++) { ctx.fillStyle = 'rgba(30,24,50,' + (0.9 * fade) + ')'; ctx.beginPath(); ctx.arc(((i * 0.37 + t * 0.03) % 1) * W, ((i * 0.61) % 1) * H, cs * (1.4 + (i % 3) * 0.5), 0, Math.PI * 2); ctx.fill(); }
+      for (let i = 0; i < 10; i++) { ctx.fillStyle = 'rgba(16,12,26,' + (0.97 * fade) + ')'; ctx.beginPath(); ctx.arc(((i * 0.37 + t * 0.03) % 1) * W, ((i * 0.61) % 1) * H, cs * (1.4 + (i % 3) * 0.5), 0, Math.PI * 2); ctx.fill(); }
       ctx.restore();
       label('블라인드 ' + Math.ceil(remain) + '초', W / 2, cs * 0.8, '#d7c8ff');
     }
     if (flashUntil > t) { ctx.fillStyle = 'rgba(255,93,108,' + ((flashUntil - t) / 0.35 * 0.35) + ')'; ctx.fillRect(0, 0, W, H); }
-    if (me.done) { ctx.fillStyle = 'rgba(10,12,20,.45)'; ctx.fillRect(0, 0, W, H); ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-0.15); label('CLEAR', 0, -cs * 0.3, '#4fe0a0', 1.6); label('남은 ' + me.left + '개 · 마무리 +' + me.bonus.toLocaleString(), 0, cs * 0.9, '#f5c451', 0.55); ctx.restore(); }
+    if (me.done && !arcade) { ctx.fillStyle = 'rgba(10,12,20,.45)'; ctx.fillRect(0, 0, W, H); ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-0.15); label('CLEAR', 0, -cs * 0.3, '#4fe0a0', 1.6); label('남은 ' + me.left + '개 · 마무리 +' + me.bonus.toLocaleString(), 0, cs * 0.9, '#f5c451', 0.55); ctx.restore(); }
   }
 
   // 상대 미니 판
@@ -1584,7 +1740,8 @@
       p.el.classList.toggle('done', p.done);
       const fin = p.done || state === 'end' || state === 'wait';
       p.el.classList.toggle('fin', fin);
-      p.el.querySelector('.ribbon').textContent = p.done && p.left === 0 ? 'PERFECT!' : 'FINISH';
+      p.el.querySelector('.ribbon').textContent = arcade ? (p.out ? 'GAME OVER' : 'SURVIVOR') : p.done && p.left === 0 ? 'PERFECT!' : 'FINISH';
+      p.el.classList.toggle('out', !!p.out);
       p.el.classList.toggle('target', p === target && state === 'play');
 
       p.el.querySelector('.rk').textContent = rank;
@@ -1595,7 +1752,7 @@
       if (p.fx.blind > t) tags.push('<span class="tag blind">블라인드</span>');
       if (p.fx.freeze > t) tags.push('<span class="tag freeze">얼음</span>');
       if (p.fx.shield) tags.push('<span class="tag shield">방어막</span>');
-      p.el.querySelector('.info').innerHTML = '남은 ' + p.left + ' · 아이템 ' + p.items.length + ' ' + tags.join('');
+      p.el.querySelector('.info').innerHTML = (arcade ? '높이 ' + p.board.maxHeight() + '/' + ROWS : '남은 ' + p.left) + ' · 아이템 ' + p.items.length + ' ' + tags.join('');
       drawMini(p);
     }
   }
@@ -1610,9 +1767,8 @@
       el.innerHTML = '<span class="k">' + (i + 1) + '</span>';
       if (type) {
         const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
-        cv.width = 80; cv.height = 80; const c = cv.getContext('2d'); c.scale(2, 2); drawItemOrb(c, type, 20, 20, 38);
-        el.appendChild(cv);
-        const n = document.createElement('span'); n.className = 'n'; n.textContent = ITEMS[type].name; el.appendChild(n);
+        cv.width = 120; cv.height = 120; const c = cv.getContext('2d'); c.scale(2, 2); drawItemOrb(c, type, 30, 30, 54);
+        el.appendChild(cv); el.title = ITEMS[type].name;
       }
       el.addEventListener('click', () => onSlot(i));
       box.appendChild(el);
@@ -1665,14 +1821,22 @@
   function renderHud() {
     const t = nowS();
     const left = state === 'play' ? Math.max(0, endAt - t) : state === 'end' ? 0 : GAME_TIME;
-    const el = $('time'); el.textContent = Math.ceil(left); el.classList.toggle('low', state === 'play' && left <= 20);
+    const el = $('time');
+    if (arcade) { el.textContent = state === 'play' ? fmtTime((me && me.out ? me.outAt : t) - arcadeStart) : '-'; el.classList.remove('low'); $('timeLbl').textContent = '생존 시간'; }
+    else { el.textContent = Math.ceil(left); el.classList.toggle('low', state === 'play' && left <= 20); $('timeLbl').textContent = '남은 시간'; }
     if (me) {
       shown += (me.score - shown) * 0.18;
       if (Math.abs(me.score - shown) < 1) shown = me.score;
       $('myScore').textContent = Math.round(shown).toLocaleString();
     }
     if (mission) $('mTime').textContent = Math.ceil(mission.time) + '초';
-    if (me) {
+    if (me && arcade) {
+      const iv = rowInterval(me), rem = state === 'play' && !me.out ? Math.max(0, me.rowAt - t) : 0, h = me.board.maxHeight();
+      $('gfill').style.width = (state === 'play' && !me.out ? (1 - rem / iv) * 100 : 0) + '%';
+      $('gfill').classList.toggle('danger', h >= ROWS - 2);
+      $('gtxt').textContent = me.out ? '탈락 · 다른 플레이어를 지켜보는 중' : h >= ROWS - 2 ? '위험! 꼭대기까지 ' + (ROWS - h) + '칸 · 다음 줄까지 ' + rem.toFixed(1) + '초' : '라운드 ' + ((me.rounds || 0) + 1) + ' · 다음 줄까지 ' + rem.toFixed(1) + '초 · 줄 간격 ' + iv.toFixed(1) + '초 · 높이 ' + h + '/' + ROWS;
+    } else if (me) {
+      $('gfill').classList.remove('danger');
       const left = me.board.remaining(), pct = Math.round((TOTAL - left) / TOTAL * 100);
       $('gfill').style.width = pct + '%';
       $('gtxt').textContent = left <= 30 ? '마무리 점수 구간! 남은 ' + left + '개 → +' + finishBonus(left).toLocaleString() : '판 비우기 ' + pct + '% · 남은 ' + left + '개';
@@ -1717,6 +1881,8 @@
     }));
   }
   seg('segCount', 'count'); seg('segLevel', 'level');
+  $('segGame').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('segGame').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); settings.arcade = b.dataset.v === '1'; }));
+  $('goSkip').addEventListener('click', () => { if (mode === 'ai') arcadeEnd(); });
   $('segTeam').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('segTeam').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); settings.team = b.dataset.v === '1'; }));
   $('nick').value = settings.nick;
   $('groupTable').innerHTML = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 25].map((n) => '<div>' + n + '개<b>' + groupScore(n).toLocaleString() + '</b></div>').join('');
@@ -1766,6 +1932,7 @@
   $('roomStartBtn').addEventListener('click', () => Net.send({ type: 'start' }));
   $('lobbyMode').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => Net.send({ type: 'teammode', on: b.dataset.v === '1' })));
   $('teamSwap').addEventListener('click', () => Net.send({ type: 'team' }));
+  $('lobbyGame').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => Net.send({ type: 'arcade', on: b.dataset.v === '1' })));
   $('lobbyBack').addEventListener('click', () => { Net.send({ type: 'leave' }); Net.room = null; $('lobbyOv').classList.add('hidden'); $('startOv').classList.remove('hidden'); });
   $('toLobbyBtn').addEventListener('click', () => { $('endOv').classList.add('hidden'); $('finale').classList.remove('show'); state = 'menu'; $('lobbyOv').classList.remove('hidden'); renderLobby(); });
   $('musicBtn').addEventListener('click', () => { Music.on = !Music.on; store.set('pa_music', Music.on ? '1' : '0'); updSound(); if (!Music.on) Music.stop(); else if (state === 'play') Music.start(); });
@@ -1786,7 +1953,11 @@
     const t = ms / 1000;
     if (state === 'play') {
       for (const p of players) if (p.isBot) botThink(p, t);
-      if (!me.done) {
+      if (arcade) {
+        // 줄은 각자 자기 판에서 올라온다 (온라인 상대 판은 그 사람 화면에서 계산)
+        for (const p of players) if (!p.out && !p.isRemote && t >= p.rowAt) { p.rounds = (p.rounds || 0) + 1; p.rowAt = t + rowInterval(p); pushRowFor(p); if (p === me && p.rounds % 10 === 0) showBanner('라운드 ' + p.rounds + '! 이제 ' + rowInterval(p).toFixed(1) + '초마다', 1.4); }
+      }
+      if (!me.done && !arcade) {
         if (mission) { mission.time -= dt; if (mission.time <= 0) { mission = null; missionWait = 1; setMissionIdle('미션 실패 · 다음 미션 준비 중'); } }
         else { missionWait -= dt; if (missionWait <= 0) newMission(); }
       }
@@ -1794,7 +1965,7 @@
         if (mode === 'ai') endMatch();
         else { state = 'wait'; sendState(true); showBanner('시간 종료! 결과를 집계하는 중', 3); }
       }
-      Music.fast = endAt - t <= 20;
+      Music.fast = arcade ? (!me.out && me.board.maxHeight() >= ROWS - 3) : endAt - t <= 20;
       pickTarget();
       sendState(false);
     }
