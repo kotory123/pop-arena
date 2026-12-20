@@ -37,7 +37,9 @@ let nextId = 1;
 
 const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 const broadcast = (room, msg, except) => { for (const p of room.players) if (p !== except) send(p.ws, msg); };
-const roomInfo = (room) => ({ type: 'room', code: room.code, state: room.state, hostId: room.hostId, players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar })) });
+const roomInfo = (room) => ({ type: 'room', code: room.code, state: room.state, hostId: room.hostId, teamMode: !!room.teamMode, players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, team: p.team })) });
+// 팀전: 들어오는 사람은 인원이 적은 팀으로 (0 = 블루, 1 = 레드)
+const pickTeam = (room) => (room.players.filter((p) => p.team === 0).length <= room.players.filter((p) => p.team === 1).length ? 0 : 1);
 
 function newCode() {
   let code;
@@ -47,6 +49,7 @@ function newCode() {
 
 function join(player, room) {
   player.room = room;
+  player.team = pickTeam(room);
   room.players.push(player);
   broadcast(room, roomInfo(room));
 }
@@ -69,12 +72,12 @@ function endGame(room) {
   if (room.state !== 'play') return;
   clearTimeout(room.timer);
   room.state = 'lobby';
-  broadcast(room, { type: 'end', results: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, score: p.score, left: p.left, done: p.done })) });
+  broadcast(room, { type: 'end', teamMode: !!room.teamMode, results: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, score: p.score, left: p.left, done: p.done, team: p.team })) });
   broadcast(room, roomInfo(room));
 }
 
 wss.on('connection', (ws) => {
-  const me = { id: nextId++, ws, name: '플레이어', avatar: 0, room: null, score: 0, left: TOTAL_CELLS, done: false };
+  const me = { id: nextId++, ws, name: '플레이어', avatar: 0, room: null, score: 0, left: TOTAL_CELLS, done: false, team: 0 };
   send(ws, { type: 'welcome', id: me.id });
 
   ws.on('message', (raw) => {
@@ -111,9 +114,10 @@ wss.on('connection', (ws) => {
         room.state = 'play';
         room.seed = Math.floor(Math.random() * 1e9);
         for (const p of room.players) { p.score = 0; p.left = TOTAL_CELLS; p.done = false; }
-        const opts = { pic: ['ill', 'photo', 'mix'].includes(m.opts && m.opts.pic) ? m.opts.pic : 'photo', n: [5, 10, 15].includes(m.opts && m.opts.n) ? m.opts.n : 10 };
+        if (room.teamMode && (!room.players.some((p) => p.team === 0) || !room.players.some((p) => p.team === 1))) { send(ws, { type: 'error', msg: '팀전은 블루팀과 레드팀에 한 명 이상씩 있어야 해요.' }); room.state = 'lobby'; return; }
+        const opts = { team: !!room.teamMode, pic: ['ill', 'photo', 'mix'].includes(m.opts && m.opts.pic) ? m.opts.pic : 'photo', n: [5, 10, 15].includes(m.opts && m.opts.n) ? m.opts.n : 10 };
         const duration = room.game === 'spot' ? spotTime(opts.n) : GAME_TIME;
-        broadcast(room, { type: 'start', seed: room.seed, startIn: 3000, duration, opts, players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar })) });
+        broadcast(room, { type: 'start', seed: room.seed, startIn: 3000, duration, opts, players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, team: p.team })) });
         room.timer = setTimeout(() => endGame(room), 3000 + duration * 1000 + 12000);
         break;
       }
@@ -131,6 +135,7 @@ wss.on('connection', (ws) => {
         if (!room || room.state !== 'play' || !ATTACKS.includes(m.item)) return;
         const target = room.players.find((p) => p.id === m.target);
         if (!target || target === me || target.done) return;
+        if (room.teamMode && target.team === me.team) return; // 같은 팀은 공격할 수 없다
         send(target.ws, { type: 'attacked', from: me.id, item: m.item });
         break;
       }
@@ -139,6 +144,16 @@ wss.on('connection', (ws) => {
         break;
       case 'blocked':
         if (room) broadcast(room, { type: 'event', from: m.from | 0, to: me.id, item: 'blocked' });
+        break;
+      case 'teammode': // 방장이 개인전 / 팀전을 고른다
+        if (!room || room.hostId !== me.id || room.state !== 'lobby') return;
+        room.teamMode = !!m.on;
+        broadcast(room, roomInfo(room));
+        break;
+      case 'team': // 대기실에서 내 팀 바꾸기
+        if (!room || room.state !== 'lobby') return;
+        me.team = me.team === 0 ? 1 : 0;
+        broadcast(room, roomInfo(room));
         break;
       case 'leave':
         leave(me);

@@ -26,7 +26,7 @@
 <body>
 <style>
   #app { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto auto 1fr auto; gap: 10px; padding: 12px; max-width: 1400px; margin: 0 auto; }
-  header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; align-items: center; gap: 10px; }
+  header { display: grid; grid-template-columns: auto minmax(0, 1fr) repeat(5, auto); align-items: center; gap: 10px; }
   .logo { font-weight: 900; font-size: 22px; letter-spacing: 1px; white-space: nowrap; color: #fff; text-shadow: 0 2px 0 #3d5bd9, 0 4px 10px rgba(40,30,120,.35); }
   .logo b { color: #ffd84a; text-shadow: 0 2px 0 #e0752a, 0 4px 10px rgba(120,40,0,.3); }
   .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px; text-align: center; white-space: nowrap; }
@@ -51,6 +51,7 @@
     <div id="mission"><span class="lbl">미션</span><canvas id="mIcon" width="56" height="56"></canvas><span class="txt" id="mText">시작하면 미션이 나와요</span><span class="rw" id="mReward"></span><span class="mt" id="mTime"></span></div>
     <div class="chip"><small>남은 시간</small><strong id="time">150</strong></div>
     <div class="chip"><small>내 점수</small><strong id="myScore">0</strong></div>
+    <div class="chip" id="teamChip" style="display:none"><small><span style="color:#3f7bff">블루</span> : <span style="color:#ff4f6d">레드</span></small><strong id="teamScore">0 : 0</strong></div>
     <button class="iconbtn" id="soundBtn" aria-label="효과음 켜기 끄기">효과음 ON</button>
     <button class="iconbtn" id="musicBtn" aria-label="배경음 켜기 끄기">음악 ON</button>
   </header>
@@ -125,6 +126,10 @@
   .op.target canvas.mas { filter: drop-shadow(0 0 8px rgba(255,59,79,.9)); }
   .op .tg { display: none; font-size: 9px; font-weight: 900; color: #fff; background: #ff3b4f; border-radius: 4px; padding: 0 4px; flex: none; }
   .op.target .tg { display: inline-block; }
+  .op.team0 .nm::before, .op.team1 .nm::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .op.team0 .nm::before { background: #3f7bff; box-shadow: 0 0 6px #3f7bff; } .op.team1 .nm::before { background: #ff4f6d; box-shadow: 0 0 6px #ff4f6d; }
+  .op.ally canvas.mas { filter: drop-shadow(0 0 7px rgba(120,200,255,.9)); }
+  .op.ally { cursor: default; }
   #lines { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; overflow: visible; }
   #lines path { fill: none; stroke: #ff3b4f; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 10 8; animation: dash .6s linear infinite; filter: drop-shadow(0 0 6px rgba(255,59,79,.8)); }
   #lines circle { fill: #ff3b4f; filter: drop-shadow(0 0 6px rgba(255,59,79,.9)); }
@@ -209,6 +214,7 @@
   .rules b { color: var(--ink); }
   .bonus { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; margin-top: 6px; text-align: center; font-size: 10.5px; font-variant-numeric: tabular-nums; }
   .bonus div { background: #fff; border-radius: 8px; padding: 4px 2px; }
+  .bonus div.hot { background: #fff0c2; }
   .bonus b { display: block; font-size: 11px; color: var(--gold); }
   .items { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
   .items div { display: flex; gap: 8px; align-items: center; font-size: 12px; background: #f1f4ff; border-radius: 10px; padding: 6px 8px; color: var(--dim); }
@@ -251,13 +257,16 @@
       <div class="cast" id="cast"></div>
       <label class="f">AI 대전: 상대 수</label>
       <div class="seg" id="segCount"><button data-v="3">3명</button><button data-v="5" class="on">5명</button></div>
+      <label class="f">AI 대전: 방식</label>
+      <div class="seg" id="segTeam"><button data-v="0" class="on">개인전</button><button data-v="1">팀전 (블루 vs 레드)</button></div>
       <label class="f">AI 대전: 상대 실력</label>
       <div class="seg" id="segLevel"><button data-v="normal" class="on">보통</button><button data-v="hard">고수</button></div>
       <div class="rules">
         <div>· 같은 색 구슬이 <b>2개 이상</b> 붙어 있으면 눌러서 터뜨려요</div>
         <div>· <b>덩어리 점수</b>: 한 개만 더 붙여도 점수가 크게 올라요</div>
         <div class="bonus" id="groupTable"></div>
-        <div style="margin-top:6px">· 더 터뜨릴 곳이 없으면 끝. <b>남은 구슬 1개마다</b> 마무리 점수가 달라요 (시간 초과 시 없음)</div>
+        <div style="margin-top:6px">· 더 터뜨릴 곳이 없으면 끝. <b>남은 구슬 1개마다</b> 마무리 점수가 달라요. <b>10개 이하 · 5개 이하</b>로 남기면 보너스가 크게 붙어요 (시간 초과 시 없음)</div>
+        <div style="margin-top:2px">· 빈 줄이 생기면 남은 줄이 <b>오른쪽</b>으로 붙어요 · 팀전은 팀원 점수를 모두 더해 겨뤄요</div>
         <div class="bonus" id="bonusTable"></div>
         <div style="margin-top:6px">· 미션을 깨거나 아이템 구슬을 터뜨리면 아이템을 얻어요</div>
         <div>· <b>상대 판을 누르면 빨간 선으로 공격 대상</b>이 정해지고, 공격 아이템은 그 상대에게 날아가요</div>
@@ -279,7 +288,9 @@
       <div id="lobbyIn" style="display:none">
         <p>방 코드</p>
         <div class="codebox" id="roomCode">----</div>
+        <div class="lobby-team" id="lobbyMode"><button data-v="0">개인전</button><button data-v="1">팀전</button></div>
         <div id="lobbyList"></div>
+        <button class="btn sub" id="teamSwap" style="display:none">내 팀 바꾸기</button>
         <button class="btn" id="roomStartBtn">경기 시작</button>
       </div>
       <div class="note" id="lobbyNote"></div>
@@ -291,6 +302,7 @@
     <div class="result">
       <div class="rs-title" id="endTitle">RESULT</div>
       <div class="rs-sub" id="endSub"></div>
+      <div class="teambar" id="teamBar"></div>
       <div class="podium" id="podium"></div>
       <div class="rs-rest" id="rsRest"></div>
       <div class="rs-btns">
@@ -302,6 +314,18 @@
     </div>
   </div>
 <style>
+  .teambar { display: none; justify-content: center; align-items: stretch; gap: 10px; margin: 8px auto 2px; max-width: 560px; }
+  .teambar.show { display: flex; animation: rsDrop .6s .2s cubic-bezier(.2,1.6,.4,1) both; }
+  .teambar .tb { flex: 1; border-radius: 16px; padding: 6px 10px 8px; color: #fff; text-align: center; box-shadow: 0 6px 16px rgba(0,0,0,.3); border: 3px solid rgba(255,255,255,.9); }
+  .teambar .tb.t0 { background: linear-gradient(180deg, #5b92ff, #2c5be0); } .teambar .tb.t1 { background: linear-gradient(180deg, #ff7189, #d8324f); }
+  .teambar .tb.win { transform: scale(1.06); box-shadow: 0 0 0 4px #ffe14d, 0 8px 22px rgba(0,0,0,.35); }
+  .teambar .tb b { display: block; font-size: 14px; }
+  .teambar .tb span { font-family: 'Black Han Sans', system-ui, sans-serif; font-size: clamp(30px, 5vw, 46px); line-height: 1.05; -webkit-text-stroke: 1px rgba(0,0,0,.25); }
+  .teambar .vs { align-self: center; font-family: 'Black Han Sans', system-ui, sans-serif; font-size: 26px; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.5); }
+  .lobby-team { display: flex; gap: 6px; margin: 6px 0 4px; }
+  .lobby-team button { flex: 1; height: 40px; border-radius: 12px; border: 2px solid rgba(0,0,0,.08); background: #fff; font-weight: 800; cursor: pointer; font-family: inherit; color: #2b2457; }
+  .lobby-team button.on { background: #4f7cff; color: #fff; border-color: #4f7cff; }
+  .tchip { font-size: 11px; font-weight: 900; color: #fff; border-radius: 6px; padding: 1px 6px; margin-left: 4px; }
   .result { width: 100%; max-width: 980px; max-height: 100%; overflow: auto; text-align: center; padding: 10px 6px 16px; }
   .rs-title { font-family: 'Black Han Sans', system-ui, sans-serif; font-size: clamp(44px, 8vw, 84px); line-height: 1; color: #ffd23a; letter-spacing: 2px;
     -webkit-text-stroke: 3px #7a2a10; text-shadow: 0 6px 0 #c2410c, 0 10px 26px rgba(80,20,0,.45); animation: rsDrop .7s cubic-bezier(.2,1.6,.4,1) both; }
@@ -352,14 +376,22 @@
   const ITEMS = {
     blind:    { name: '블라인드', kind: 'attack', dur: 6, desc: '상대 판을 6초간 가린다' },
     freeze:   { name: '얼음',     kind: 'attack', dur: 4, desc: '상대가 4초간 터뜨리지 못한다' },
-    scramble: { name: '뒤섞기',   kind: 'attack', desc: '상대 판에서 4개 이상 뭉친 덩어리만 남기고 나머지 색을 섞는다' },
+    scramble: { name: '뒤섞기',   kind: 'attack', desc: '상대 판에서 5개 이상 뭉친 덩어리만 남기고 나머지를 전부 흩어 놓는다' },
     shield:   { name: '방어막',   kind: 'self',   desc: '다음 공격 하나를 막는다' },
     sort:     { name: '정렬',     kind: 'zone',   desc: '내 판에서 고른 3×3 칸을 같은 색끼리 모은다' },
+    reshuffle:{ name: '새판짜기', kind: 'self',   desc: '내 판 전체를 다시 섞되, 같은 색이 조금 더 잘 붙게 만든다' },
+    pick:     { name: '콕 집기',  kind: 'pick',   desc: '내 판에서 고른 구슬 하나를 없앤다' },
   };
-  const ITEM_POOL = ['blind', 'freeze', 'scramble', 'shield', 'sort'];
-  const SCRAMBLE_KEEP = 4; // 뒤섞기는 이 개수 이상 뭉친 덩어리를 건드리지 않는다
-  // 남은 구슬 개수 하나하나마다 다른 마무리 점수 (0개 5,000 · 1개 3,800 · ... · 30개 20 · 31개부터 0)
-  function finishBonus(left) { return left === 0 ? 5000 : left > 30 ? 0 : Math.max(10, Math.round(4000 * Math.pow(1 - left / 31, 1.6) / 10) * 10); }
+  const ITEM_POOL = ['blind', 'freeze', 'scramble', 'shield', 'sort', 'reshuffle', 'pick'];
+  const SCRAMBLE_KEEP = 5; // 뒤섞기는 이 개수 이상 뭉친 덩어리를 건드리지 않는다
+  // 마무리 점수: 남은 개수가 적을수록 크게 오르고, 10개 이하 · 5개 이하가 되면 보너스가 더 붙는다
+  // (덩어리 점수보다 판을 깨끗이 비우는 쪽에 무게를 둔다)
+  function finishBonus(left) {
+    if (left === 0) return 16000;
+    if (left > 35) return 0;
+    const base = 10000 * Math.pow(1 - left / 36, 2);
+    return Math.max(10, Math.round((base + (left <= 10 ? 2000 : 0) + (left <= 5 ? 2000 : 0)) / 10) * 10);
+  }
   // 덩어리 점수: 개수마다 십의 자리까지 다른 값 (2개 40 · 5개 310 · 10개 1,420 · 20개 6,550)
   const groupScore = (n) => (n < 2 ? 0 : Math.floor(Math.pow(n, 2.2) * 0.9) * 10);
   // 오리지널 캐릭터 6종 (POP ARENA 전용 디자인)
@@ -441,17 +473,56 @@
         for (let y = 0; y < ROWS; y++) col[y] = null;
         for (let i = 0; i < keep.length; i++) col[ROWS - keep.length + i] = keep[i];
       }
+      // 빈 열이 생기면 남은 열을 오른쪽으로 붙인다
       const filled = this.cols.filter((col) => col.some(Boolean));
-      while (filled.length < COLS) filled.push(new Array(ROWS).fill(null));
+      while (filled.length < COLS) filled.unshift(new Array(ROWS).fill(null));
       this.cols = filled;
     }
+    // 같은 색끼리 붙어 있는 쌍의 수 (판이 얼마나 '좋은지')
+    adjacency() {
+      let n = 0;
+      for (let x = 0; x < COLS; x++) for (let y = 0; y < ROWS; y++) { const c = this.cols[x][y]; if (!c) continue; const r = this.at(x + 1, y), d = this.at(x, y + 1); if (r && r.c === c.c) n++; if (d && d.c === c.c) n++; }
+      return n;
+    }
+    localAdj(x, y, color) { let n = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const o = this.at(x + dx, y + dy); if (o && o.c === color) n++; } return n; }
+    // 칸 목록(spots)의 색을 섞고, dir=-1이면 뭉침을 줄이고(+1이면 늘리고) target에 닿을 때까지 바꾼다
+    shuffleSpots(spots, dir, target) {
+      const colors = spots.map(([x, y]) => this.cols[x][y].c);
+      for (let i = colors.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [colors[i], colors[j]] = [colors[j], colors[i]]; }
+      spots.forEach(([x, y], i) => { const c = this.cols[x][y]; c.c = colors[i]; c.s = 0.6; });
+      if (spots.length < 2 || !dir) return;
+      let cur = this.adjacency();
+      for (let k = 0; k < spots.length * 12 && (target === undefined || (dir > 0 ? cur < target : cur > target)); k++) {
+        const [ax, ay] = spots[Math.floor(Math.random() * spots.length)], [bx, by] = spots[Math.floor(Math.random() * spots.length)];
+        const a = this.cols[ax][ay], b = this.cols[bx][by]; if (a.c === b.c) continue;
+        const before = this.localAdj(ax, ay, a.c) + this.localAdj(bx, by, b.c);
+        [a.c, b.c] = [b.c, a.c];
+        const after = this.localAdj(ax, ay, a.c) + this.localAdj(bx, by, b.c);
+        if ((after - before) * dir <= 0) [a.c, b.c] = [b.c, a.c]; else cur += after - before;
+      }
+    }
+    // 뒤섞기(공격): 5개 이상 덩어리를 뺀 나머지를 전부 흩어 놓는다 — 같은 색이 덜 붙도록
     scramble() {
       const locked = new Set();
-      for (const g of this.allGroups()) if (g.length >= SCRAMBLE_KEEP) for (const [x, y] of g) locked.add(this.cols[x][y].id);
-      const cells = []; for (const col of this.cols) for (const c of col) if (c && !locked.has(c.id)) cells.push(c);
-      const colors = cells.map((c) => c.c);
-      for (let i = colors.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [colors[i], colors[j]] = [colors[j], colors[i]]; }
-      cells.forEach((c, i) => { c.c = colors[i]; c.s = 0.6; });
+      for (const g of this.allGroups()) if (g.length >= SCRAMBLE_KEEP) for (const [x, y] of g) locked.add(x * ROWS + y);
+      const spots = []; for (let x = 0; x < COLS; x++) for (let y = 0; y < ROWS; y++) if (this.cols[x][y] && !locked.has(x * ROWS + y)) spots.push([x, y]);
+      this.shuffleSpots(spots, -1, 0);
+    }
+    // 새판짜기(내 판): 전체를 섞은 뒤 같은 색이 '조금 더' 붙게 (섞기 직전보다 약 15% 좋게)
+    reshuffle() {
+      const before = this.adjacency();
+      const spots = []; for (let x = 0; x < COLS; x++) for (let y = 0; y < ROWS; y++) if (this.cols[x][y]) spots.push([x, y]);
+      this.shuffleSpots(spots, 0);
+      const target = before * 1.15 + 2; // 쓰기 전 판보다 약 15% 좋게
+      let cur = this.adjacency();
+      for (let k = 0; k < spots.length * 12 && cur < target; k++) {
+        const [ax, ay] = spots[Math.floor(Math.random() * spots.length)], [bx, by] = spots[Math.floor(Math.random() * spots.length)];
+        const a = this.cols[ax][ay], b = this.cols[bx][by]; if (a.c === b.c) continue;
+        const b0 = this.localAdj(ax, ay, a.c) + this.localAdj(bx, by, b.c);
+        [a.c, b.c] = [b.c, a.c];
+        const a1 = this.localAdj(ax, ay, a.c) + this.localAdj(bx, by, b.c);
+        if (a1 <= b0) [a.c, b.c] = [b.c, a.c]; else cur = this.adjacency();
+      }
     }
     toGrid() { let s = ''; for (let x = 0; x < COLS; x++) for (let y = 0; y < ROWS; y++) { const c = this.cols[x][y]; s += c ? c.c : '.'; } return s; }
     static fromGrid(str) {
@@ -748,21 +819,25 @@
   let mission = null, missionWait = 0;
   let cs = 40, dpr = 1, shown = 0;
   const canvas = $('board'), ctx = canvas.getContext('2d');
-  const settings = { count: 5, level: 'normal', nick: store.get('pa_nick', ''), avatar: (Number(store.get('pa_avatar', '0')) || 0) % 8 };
+  let teamMode = false;
+  const TEAM_NAMES = ['블루팀', '레드팀'], TEAM_COLORS = ['#3f7bff', '#ff4f6d'];
+  const sameTeam = (a, b) => teamMode && a && b && a.team === b.team;
+  const settings = { team: false, count: 5, level: 'normal', nick: store.get('pa_nick', ''), avatar: (Number(store.get('pa_avatar', '0')) || 0) % 8 };
 
   function makePlayer(i, name, isBot, board, skill) {
-    return { avatar: i % 8, isRemote: false, netId: 0, mood: 'idle', moodUntil: 0, id: i, name, isBot, board, skill, popScore: 0, bonus: 0, score: 0, items: [], fx: { blind: 0, freeze: 0, shield: false }, done: false, left: TOTAL, nextAt: 0, best: 0, el: null, mini: null };
+    return { team: 0, avatar: i % 8, isRemote: false, netId: 0, mood: 'idle', moodUntil: 0, id: i, name, isBot, board, skill, popScore: 0, bonus: 0, score: 0, items: [], fx: { blind: 0, freeze: 0, shield: false }, done: false, left: TOTAL, nextAt: 0, best: 0, el: null, mini: null };
   }
 
   // ================= 경기 흐름 =================
   function startMatch(online) {
     const proto = Board.generate(online ? online.seed : (Math.random() * 1e9) | 0);
     mode = online ? 'online' : 'ai';
+    teamMode = online ? !!online.team : settings.team;
     if (online) {
       players = online.players.map((info, i) => {
         const mine = info.id === Net.id;
         const pl = makePlayer(i, info.name, false, mine ? proto : proto.clone(), 0);
-        pl.netId = info.id; pl.isRemote = !mine; pl.avatar = info.avatar % 8;
+        pl.netId = info.id; pl.isRemote = !mine; pl.avatar = info.avatar % 8; pl.team = info.team | 0;
         return pl;
       });
       players.sort((a, b) => (a.isRemote ? 1 : 0) - (b.isRemote ? 1 : 0));
@@ -773,7 +848,7 @@
       for (let i = 1; i <= settings.count; i++) {
         const skill = settings.level === 'hard' ? 0.75 + Math.random() * 0.2 : 0.45 + Math.random() * 0.25;
         const bot = makePlayer(i, names[i - 1], true, proto.clone(), skill);
-        bot.avatar = avs[(i - 1) % avs.length];
+        bot.avatar = avs[(i - 1) % avs.length]; bot.team = i % 2 === 1 ? 1 : 0;
         players.push(bot);
       }
     }
@@ -797,11 +872,22 @@
     }, 1000);
   }
 
+
+  // 팀전 결과: 두 팀 합계와 이긴 팀
+  function showTeamBar(totals, myTeam) {
+    const bar = $('teamBar');
+    if (!totals) { bar.classList.remove('show'); bar.innerHTML = ''; return; }
+    const win = totals[0] === totals[1] ? -1 : totals[0] > totals[1] ? 0 : 1;
+    bar.innerHTML = [0, 1].map((k) => '<div class="tb t' + k + (win === k ? ' win' : '') + '"><b>' + ['블루팀', '레드팀'][k] + (k === myTeam ? ' (우리 팀)' : '') + '</b><span>' + totals[k].toLocaleString() + '</span></div>').join('<div class="vs">VS</div>');
+    bar.classList.add('show');
+    showTeamBar.title = win < 0 ? '무승부!' : win === myTeam ? '우리 팀 승리!' : ['블루팀', '레드팀'][win] + ' 승리';
+  }
   let resultChars = [];
   function showResults(entries, sub, delay = 600) {
     const ranked = entries.slice().sort((a, b) => b.score - a.score);
     const myRank = ranked.findIndex((e) => e.isMe) + 1;
     $('endTitle').textContent = myRank === 1 ? 'VICTORY!' : myRank + '등!';
+    if ($('teamBar').classList.contains('show')) $('endTitle').textContent = showTeamBar.title;
     $('endSub').textContent = sub;
     const pod = $('podium'), rest = $('rsRest'); pod.innerHTML = ''; rest.innerHTML = ''; resultChars = [];
     ranked.forEach((e, i) => {
@@ -928,7 +1014,8 @@
     if (me.score > best) store.set('pa_best', String(me.score));
     showFinale('FINISH');
     renderOpponents();
-    showResults(players.map((p) => ({ name: p.name, avatar: p.avatar, score: p.score, left: p.left, done: p.done, isMe: p === me })),
+    showTeamBar(teamMode ? [teamTotal(0), teamTotal(1)] : null, me.team);
+    showResults(players.map((p) => ({ name: p.name, avatar: p.avatar, score: p.score, left: p.left, done: p.done, isMe: p === me, team: p.team })),
       '내 점수: 덩어리 ' + me.popScore.toLocaleString() + ' + 마무리 ' + me.bonus.toLocaleString() + ' · 최대 덩어리 ' + me.best + '개' + (me.done ? '' : ' · 시간 초과로 마무리 점수 없음'), 3400);
   }
 
@@ -986,7 +1073,7 @@
     const type = p.items[idx]; if (!type || state !== 'play' || p.done) return false;
     const def = ITEMS[type], t = nowS();
     if (def.kind === 'attack') {
-      if (!target || target === p || target.done) return false;
+      if (!target || target === p || target.done || sameTeam(p, target)) return false;
       p.items.splice(idx, 1);
       if (target.isRemote) { Net.send({ type: 'attack', target: target.netId, item: type }); sfx.attack(); renderSlots(); return true; }
       if (target.fx.shield) zapBetween(p, target, 'blocked');
@@ -1006,6 +1093,12 @@
         if (hitMe) { sfx.hit(); flashUntil = t + 0.35; showBanner(esc(p.name) + '의 ' + def.name + '!', 1.2); }
         else if (p === me) sfx.attack();
       }
+    } else if (type === 'reshuffle') {
+      if (p.fx.freeze > t) { if (p === me) { sfx.bad(); showBanner('얼어서 쓸 수 없어요', 0.8); } return false; }
+      p.items.splice(idx, 1);
+      p.board.reshuffle(); afterMove(p);
+      if (p === me) { sfx.item(); showBanner('새판짜기!', 0.8); }
+      log('<b>' + esc(p.name) + '</b> : 새판짜기');
     } else {
       p.items.splice(idx, 1);
       p.fx.shield = true;
@@ -1016,6 +1109,18 @@
     return true;
   }
 
+  function usePick(p, idx, x, y) {
+    if (p.items[idx] !== 'pick' || p.done || state !== 'play') return false;
+    if (p.fx.freeze > nowS()) { if (p === me) { sfx.bad(); showBanner('얼어서 쓸 수 없어요', 0.8); } return false; }
+    const c = p.board.at(x, y); if (!c) { if (p === me) sfx.bad(); return false; }
+    p.items.splice(idx, 1);
+    const got = p.board.remove([[x, y]]);
+    for (const { cell } of got) if (cell.item) giveItem(p, cell.item, '아이템 구슬');
+    if (p === me) { for (const { x: gx, y: gy, cell } of got) burst(gx, gy, cell); sfx.item(); renderSlots(); }
+    log('<b>' + esc(p.name) + '</b> : 콕 집기');
+    p.board.collapse(); afterMove(p);
+    return true;
+  }
   function useSort(p, idx, cx, cy) {
     if (p.items[idx] !== 'sort' || p.done || state !== 'play') return false;
     if (p.fx.freeze > nowS()) { if (p === me) { sfx.bad(); showBanner('얼어서 쓸 수 없어요', 0.8); } return false; }
@@ -1051,7 +1156,7 @@
     if (m.type === 'welcome') { Net.id = m.id; Net.send({ type: 'hello', name: settings.nick || '플레이어', avatar: settings.avatar }); }
     else if (m.type === 'error') { note('lobbyNote', m.msg, true); }
     else if (m.type === 'room') { Net.room = m; renderLobby(); }
-    else if (m.type === 'start') { startMatch({ seed: m.seed, duration: m.duration, players: m.players }); }
+    else if (m.type === 'start') { startMatch({ seed: m.seed, duration: m.duration, players: m.players, team: !!(m.opts && m.opts.team) }); }
     else if (m.type === 'peer') {
       const p = byNet(m.id); if (!p || mode !== 'online') return;
       const t = nowS();
@@ -1102,7 +1207,9 @@
     for (const r of results) { const p = byNet(r.id); if (p) { p.score = r.score; p.left = r.left; p.done = p.done || r.done; } }
     showFinale('FINISH');
     renderOpponents();
-    showResults(results.map((r) => ({ name: r.name, avatar: (r.avatar | 0) % 8, score: r.score, left: r.left, done: r.done, isMe: r.id === Net.id })),
+    const tt = [0, 1].map((k) => results.filter((r) => (r.team | 0) === k).reduce((a, r) => a + r.score, 0));
+    showTeamBar(teamMode ? tt : null, me.team);
+    showResults(results.map((r) => ({ name: r.name, avatar: (r.avatar | 0) % 8, score: r.score, left: r.left, done: r.done, isMe: r.id === Net.id, team: r.team | 0 })),
       '내 점수: 덩어리 ' + me.popScore.toLocaleString() + ' + 마무리 ' + me.bonus.toLocaleString() + ' · 최대 덩어리 ' + me.best + '개', 3400);
   }
 
@@ -1120,9 +1227,12 @@
       cv.width = 68; cv.height = 68; drawMascot(cv.getContext('2d'), pl.avatar, 34, 32, 60, 'idle', 0.3);
       const nm = document.createElement('span'); nm.textContent = pl.name + (pl.id === Net.id ? ' (나)' : '');
       const tag = document.createElement('small'); tag.textContent = pl.id === r.hostId ? '방장' : '';
+      if (r.teamMode) { const tc = document.createElement('span'); tc.className = 'tchip'; tc.style.background = ['#3f7bff', '#ff4f6d'][pl.team | 0]; tc.textContent = ['블루', '레드'][pl.team | 0]; nm.appendChild(tc); }
       row.append(cv, nm, tag); list.appendChild(row);
     }
     const host = r.hostId === Net.id;
+    $('lobbyMode').querySelectorAll('button').forEach((b) => { b.classList.toggle('on', (b.dataset.v === '1') === !!r.teamMode); b.disabled = !host; });
+    $('teamSwap').style.display = r.teamMode ? '' : 'none';
     $('roomStartBtn').style.display = host ? '' : 'none';
     $('roomStartBtn').disabled = r.players.length < 2;
     note('lobbyNote', host ? (r.players.length < 2 ? '친구가 들어오면 시작할 수 있어요 (2~6명)' : r.players.length + '명 모임 · 준비되면 시작하세요') : '방장이 시작하길 기다리는 중…');
@@ -1173,7 +1283,7 @@
     if (p.items.length && Math.random() < 0.3) {
       const type = p.items[0];
       if (ITEMS[type].kind === 'attack') {
-        const rivals = players.filter((q) => q !== p && !q.done).sort((a, b) => b.score - a.score);
+        const rivals = players.filter((q) => q !== p && !q.done && !sameTeam(p, q)).sort((a, b) => b.score - a.score);
         if (rivals.length) { useItem(p, 0, Math.random() < 0.6 ? rivals[0] : rivals[Math.floor(Math.random() * rivals.length)]); return; }
       } else if (type === 'sort') {
         let best = null;
@@ -1184,6 +1294,14 @@
           if (!best || big > best.big) best = { cx, cy, big };
         }
         if (best && useSort(p, 0, best.cx, best.cy)) return;
+      } else if (type === 'pick') {
+        // 이웃과 색이 하나도 안 맞는 외톨이 구슬을 없앤다
+        const lone = []; for (let x = 0; x < COLS; x++) for (let y = 0; y < ROWS; y++) { const c = p.board.at(x, y); if (c && p.board.localAdj(x, y, c.c) === 0) lone.push([x, y]); }
+        if (lone.length) { const [x, y] = lone[Math.floor(Math.random() * lone.length)]; if (usePick(p, 0, x, y)) return; }
+        p.items.shift();
+      } else if (type === 'reshuffle') {
+        const big = Math.max(0, ...p.board.allGroups().map((g) => g.length));
+        if (big < 4) { useItem(p, 0, null); return; }
       } else if (!p.fx.shield) { useItem(p, 0, null); return; }
     }
     const groups = p.board.allGroups();
@@ -1223,7 +1341,7 @@
     c.fill(); c.restore();
   }
 
-  const ITEM_COLORS = { blind: ['#b98cff', '#5a22c8'], freeze: ['#8ae4ff', '#0f7fd0'], scramble: ['#ffc07a', '#e0541a'], shield: ['#8cf0b8', '#109a5a'], sort: ['#ff9fd0', '#d02a82'] };
+  const ITEM_COLORS = { blind: ['#b98cff', '#5a22c8'], freeze: ['#8ae4ff', '#0f7fd0'], scramble: ['#ffc07a', '#e0541a'], shield: ['#8cf0b8', '#109a5a'], sort: ['#ff9fd0', '#d02a82'], reshuffle: ['#9ff0e0', '#119c8a'], pick: ['#ffb0b0', '#d0283c'] };
   function drawItemOrb(c, type, cx, cy, size) {
     const r = size / 2, [hi, lo] = ITEM_COLORS[type] || ['#ddd', '#888'];
     // 금속 테두리
@@ -1257,6 +1375,16 @@
         c.fillRect(-r + i * (q + gap), -r + j * (q + gap), q, q);
       }
       c.globalAlpha = 1;
+    } else if (type === 'reshuffle') {
+      // 둥글게 도는 화살표 두 개
+      c.beginPath(); c.arc(0, 0, r * 0.78, Math.PI * 0.15, Math.PI * 0.95); c.stroke();
+      c.beginPath(); c.arc(0, 0, r * 0.78, Math.PI * 1.15, Math.PI * 1.95); c.stroke();
+      for (const a of [Math.PI * 0.95, Math.PI * 1.95]) { const x = Math.cos(a) * r * 0.78, y = Math.sin(a) * r * 0.78; c.beginPath(); c.moveTo(x - r * 0.28, y - r * 0.05); c.lineTo(x, y + r * 0.02); c.lineTo(x + r * 0.05, y - r * 0.3); c.stroke(); }
+      c.beginPath(); c.arc(0, 0, r * 0.2, 0, Math.PI * 2); c.fill();
+    } else if (type === 'pick') {
+      // 핀셋과 구슬 하나
+      c.beginPath(); c.arc(r * 0.35, r * 0.4, r * 0.32, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.moveTo(-r * 0.9, -r * 0.9); c.lineTo(r * 0.12, r * 0.05); c.moveTo(-r * 0.55, -r * 1.0); c.lineTo(r * 0.3, -r * 0.1); c.stroke();
     } else if (type === 'shield') {
       c.beginPath(); c.moveTo(0, -r); c.lineTo(r * 0.85, -r * 0.6); c.quadraticCurveTo(r * 0.8, r * 0.55, 0, r); c.quadraticCurveTo(-r * 0.8, r * 0.55, -r * 0.85, -r * 0.6); c.closePath(); c.stroke();
     }
@@ -1345,7 +1473,9 @@
     }
     if (zoneSlot >= 0) preview = null;
     if (preview) { ctx.fillStyle = 'rgba(255,255,255,.09)'; for (const [x, y] of preview) ctx.fillRect(x * cs, y * cs, cs, cs); }
-    if (zoneSlot >= 0 && hover) {
+    if (zoneSlot >= 0 && hover && me.items[zoneSlot] === 'pick') {
+      ctx.strokeStyle = '#ff3b4f'; ctx.lineWidth = 3; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.arc((hover.x + 0.5) * cs, (hover.y + 0.5) * cs, cs * 0.52, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    } else if (zoneSlot >= 0 && hover) {
       const [zx, zy] = Board.zoneOrigin(hover.x, hover.y);
       ctx.fillStyle = 'rgba(91,140,255,.16)'; ctx.fillRect(zx * cs, zy * cs, cs * 3, cs * 3);
       ctx.strokeStyle = '#5b8cff'; ctx.lineWidth = 3; ctx.setLineDash([8, 5]); ctx.strokeRect(zx * cs + 1.5, zy * cs + 1.5, cs * 3 - 3, cs * 3 - 3); ctx.setLineDash([]);
@@ -1424,7 +1554,7 @@
     const narrow = window.matchMedia('(max-width: 900px)').matches;
     ops.forEach((p, i) => {
       const el = document.createElement('div');
-      el.className = 'op'; el.tabIndex = 0;
+      el.className = 'op' + (teamMode ? ' team' + p.team + (p.team === me.team ? ' ally' : '') : ''); el.tabIndex = 0;
       el.innerHTML = '<div class="cv"><canvas></canvas><div class="stamp">CLEAR</div></div><div class="ribbon">FINISH</div><div class="who"><canvas class="mas" width="200" height="200"></canvas><div class="meta"><div class="top"><span class="rk"></span><span class="nm"></span><span class="ai">AI</span><span class="tg">타겟</span></div><div class="sc">0</div><div class="info"></div></div></div>';
       el.querySelector('.nm').textContent = p.name;
       if (!p.isBot) el.querySelector('.ai').style.display = 'none';
@@ -1436,12 +1566,16 @@
     // 오른쪽 아래: 내 캐릭터를 크게
     const mine = document.createElement('div'); mine.className = 'me-card';
     mine.innerHTML = '<canvas id="meBig" width="360" height="360"></canvas><div class="me-name"></div>';
-    mine.querySelector('.me-name').textContent = (me.name || '나') + ' · ' + MASCOTS[me.avatar].name;
+    mine.querySelector('.me-name').textContent = (teamMode ? TEAM_NAMES[me.team] + ' · ' : '') + (me.name || '나') + ' · ' + MASCOTS[me.avatar].name;
+    if (teamMode) mine.querySelector('.me-name').style.background = TEAM_COLORS[me.team];
+    $('teamChip').style.display = teamMode ? '' : 'none';
     R.appendChild(mine);
   }
 
+  const teamTotal = (k) => players.filter((q) => q.team === k).reduce((a, q) => a + q.score, 0);
   function renderOpponents() {
     const t = nowS();
+    if (teamMode) $('teamScore').textContent = teamTotal(0).toLocaleString() + ' : ' + teamTotal(1).toLocaleString();
     const ranked = players.slice().sort((a, b) => b.score - a.score);
     for (const p of players) {
       if (p === me || !p.el) continue;
@@ -1490,6 +1624,7 @@
     if (state !== 'play' || !me.items[i] || me.done) return;
     if (armedSlot === i || zoneSlot === i) { armedSlot = -1; zoneSlot = -1; renderSlots(); return; }
     if (ITEMS[me.items[i]].kind === 'zone') { armedSlot = -1; zoneSlot = i; renderSlots(); showBanner('정렬할 곳을 고르세요', 0.9); return; }
+    if (ITEMS[me.items[i]].kind === 'pick') { armedSlot = -1; zoneSlot = i; renderSlots(); showBanner('없앨 구슬을 고르세요', 0.9); return; }
     zoneSlot = -1;
     if (ITEMS[me.items[i]].kind === 'attack') {
       pickTarget();
@@ -1500,10 +1635,11 @@
   // 상대 판을 누르면 공격 대상이 바뀐다 (빨간 선으로 표시)
   function onOpponentClick(p) {
     if (p.done || state !== 'play') return;
+    if (sameTeam(p, me)) { showBanner('같은 팀은 공격할 수 없어요', 0.8); return; }
     target = p; manualTarget = true; tone(980, 0.06, 'triangle', 0.1);
   }
   function pickTarget() {
-    const alive = players.filter((q) => q !== me && !q.done);
+    const alive = players.filter((q) => q !== me && !q.done && !sameTeam(q, me));
     if (target && (!alive.includes(target))) { target = null; manualTarget = false; }
     if (!manualTarget || !target) { alive.sort((a, b) => b.score - a.score); target = alive[0] || null; }
   }
@@ -1561,7 +1697,7 @@
   }
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault(); const p = cellAt(e); if (!p) return; hover = p;
-    if (zoneSlot >= 0) { const i = zoneSlot; zoneSlot = -1; if (!useSort(me, i, p.x, p.y)) renderSlots(); return; }
+    if (zoneSlot >= 0) { const i = zoneSlot; zoneSlot = -1; const ok = me.items[i] === 'pick' ? usePick(me, i, p.x, p.y) : useSort(me, i, p.x, p.y); if (!ok) renderSlots(); return; }
     popAt(me, p.x, p.y);
   });
   canvas.addEventListener('pointermove', (e) => { hover = cellAt(e); });
@@ -1581,9 +1717,10 @@
     }));
   }
   seg('segCount', 'count'); seg('segLevel', 'level');
+  $('segTeam').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('segTeam').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); settings.team = b.dataset.v === '1'; }));
   $('nick').value = settings.nick;
   $('groupTable').innerHTML = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 25].map((n) => '<div>' + n + '개<b>' + groupScore(n).toLocaleString() + '</b></div>').join('');
-  $('bonusTable').innerHTML = Array.from({ length: 31 }, (_, n) => '<div>' + n + '개<b>' + finishBonus(n).toLocaleString() + '</b></div>').join('') + '<div>31+<b>0</b></div>';
+  $('bonusTable').innerHTML = Array.from({ length: 36 }, (_, n) => '<div' + (n <= 10 ? ' class="hot"' : '') + '>' + n + '개<b>' + finishBonus(n).toLocaleString() + '</b></div>').join('') + '<div>36+<b>0</b></div>';
   for (const [type, def] of Object.entries(ITEMS)) {
     const d = document.createElement('div'), cv = document.createElement('canvas');
     cv.width = 52; cv.height = 52; const c = cv.getContext('2d'); c.scale(2, 2);
@@ -1627,6 +1764,8 @@
   $('joinBtn').addEventListener('click', () => { const c = $('codeIn').value.trim(); if (!/^\d{4}$/.test(c)) { note('lobbyNote', '4자리 숫자 코드를 입력하세요', true); return; } Net.send({ type: 'join', code: c }); });
   $('codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
   $('roomStartBtn').addEventListener('click', () => Net.send({ type: 'start' }));
+  $('lobbyMode').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => Net.send({ type: 'teammode', on: b.dataset.v === '1' })));
+  $('teamSwap').addEventListener('click', () => Net.send({ type: 'team' }));
   $('lobbyBack').addEventListener('click', () => { Net.send({ type: 'leave' }); Net.room = null; $('lobbyOv').classList.add('hidden'); $('startOv').classList.remove('hidden'); });
   $('toLobbyBtn').addEventListener('click', () => { $('endOv').classList.add('hidden'); $('finale').classList.remove('show'); state = 'menu'; $('lobbyOv').classList.remove('hidden'); renderLobby(); });
   $('musicBtn').addEventListener('click', () => { Music.on = !Music.on; store.set('pa_music', Music.on ? '1' : '0'); updSound(); if (!Music.on) Music.stop(); else if (state === 'play') Music.start(); });
