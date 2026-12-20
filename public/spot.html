@@ -664,6 +664,24 @@
         const j = (Y * W + X) * 4; for (let ch = 0; ch < 3; ch++) D[j + ch] = Math.max(0, Math.min(255, D[j + ch] + c[ch][y * w + x]));
       }
     }
+    // 경계 부드럽게(페더): 바뀐 영역의 가장자리 몇 칸은 원래 그림과 점점 섞어서 칼로 자른 듯한 선이 안 남게
+    function feather(x0, y0, w, h, reg, prev, F) {
+      const dist = new Uint8Array(w * h);
+      for (let k = 0; k < w * h; k++) dist[k] = reg[k] ? 255 : 0;
+      for (let pass = 1; pass <= F; pass++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const k = y * w + x; if (dist[k] !== 255) continue;
+        const nb = (xx, yy) => (xx < 0 || yy < 0 || xx >= w || yy >= h) ? 0 : dist[yy * w + xx];
+        if (nb(x + 1, y) === pass - 1 || nb(x - 1, y) === pass - 1 || nb(x, y + 1) === pass - 1 || nb(x, y - 1) === pass - 1 ||
+            nb(x + 1, y + 1) === pass - 1 || nb(x - 1, y - 1) === pass - 1 || nb(x + 1, y - 1) === pass - 1 || nb(x - 1, y + 1) === pass - 1) dist[k] = pass;
+      }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const k = y * w + x, d = dist[k]; if (!d || d === 255) continue;
+        const X = x0 + x, Y = y0 + y; if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        const a = d / (F + 1), j = (Y * W + X) * 4;
+        for (let ch = 0; ch < 3; ch++) D[j + ch] = prev[k * 3 + ch] + (D[j + ch] - prev[k * 3 + ch]) * a;
+      }
+    }
+    const snap = (x0, y0, w, h) => { const pr = new Float32Array(w * h * 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const X = x0 + x, Y = y0 + y; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const j = (Y * W + X) * 4, k = (y * w + x) * 3; pr[k] = D[j]; pr[k + 1] = D[j + 1]; pr[k + 2] = D[j + 2]; } return pr; };
     // 지우기: 덩어리(조금 넓혀서)를 가로·세로로 주변 색을 이어서 채운다
     // 지우기: 흐릿하게 문지르지 않고, 바로 옆의 '진짜 바탕'을 그대로 떠서 덮는다.
     // 위·아래·왼쪽·오른쪽·대각선 중 테두리가 가장 잘 맞는 쪽을 고르고, 잘 맞는 곳이 없으면 false (이 차이는 버림)
@@ -694,6 +712,7 @@
         if (!best || e < best.e) best = { e, ox, oy };
       }
       if (!best || best.e > 75) return false;
+      const prevR = snap(x0, y0, w, hh);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         if (!hole[(y - y0) * w + (x - x0)]) continue;
         const j = (y * W + x) * 4, b = ((y + best.oy) * W + (x + best.ox)) * 4;
@@ -701,6 +720,7 @@
       }
       const bo = best;
       seamless(x0, y0, w, hh, hole, (X, Y) => { const sx = X + bo.ox, sy = Y + bo.oy; return (sx < 0 || sy < 0 || sx >= W || sy >= H) ? -1 : (sy * W + sx) * 4; });
+      feather(x0, y0, w, hh, hole, prevR, 3);
       return true;
     }
     // 덩어리를 (ox, oy)만큼 옮겨서 sc배로 붙인다
@@ -709,6 +729,7 @@
       const cx = m.cx, cy = m.cy, hw = (m.bw / 2 + 6) * sc, hh = (m.bh / 2 + 6) * sy0;
       const px0 = Math.floor(cx + ox - hw), py0 = Math.floor(cy + oy - hh), pw = Math.ceil(2 * hw) + 2, ph = Math.ceil(2 * hh) + 2, reg = new Uint8Array(pw * ph);
       const near = (sx, sy) => inM(m, sx, sy) || inM(m, sx + 3, sy) || inM(m, sx - 3, sy) || inM(m, sx, sy + 3) || inM(m, sx, sy - 3);
+      const prevP = snap(px0, py0, pw, ph);
       const srcAt = (X, Y) => { const sx = Math.round(cx + (X - cx - ox) / sc), sy = Math.round(cy + (Y - cy - oy) / sy0); return (sx < 0 || sy < 0 || sx >= W || sy >= H) ? -1 : (sy * W + sx) * 4; };
       for (let y = py0; y < py0 + ph; y++) for (let x = px0; x < px0 + pw; x++) {
         if (x < 0 || y < 0 || x >= W || y >= H) continue;
@@ -719,6 +740,7 @@
         D[j] = O[si]; D[j + 1] = O[si + 1]; D[j + 2] = O[si + 2];
       }
       seamless(px0, py0, pw, ph, reg, srcAt);
+      feather(px0, py0, pw, ph, reg, prevP, 4);
     }
     const iq = (j) => { const r = O[j], g = O[j + 1], b = O[j + 2]; return [0.596 * r - 0.274 * g - 0.322 * b, 0.211 * r - 0.523 * g + 0.312 * b]; };
     // 색 바꾸기: 근처에 실제로 있는 '다른 물건의 색'으로 바꾼다 (주변에 섞여서 헷갈리지만, 찾으면 확실히 다름)
@@ -854,7 +876,7 @@
         rx0 = Math.min(rx0, Math.floor(m.minx + ox) - 4); ry0 = Math.min(ry0, Math.floor(m.miny + oy) - 4); rx1 = Math.max(rx1, Math.ceil(m.maxx + ox) + 4); ry1 = Math.max(ry1, Math.ceil(m.maxy + oy) + 4);
       }
       const ms = measure(rx0, ry0, rx1, ry1, op === 'recolor' ? 40 : 60);
-      const need = Math.max(m.area * (op === 'recolor' ? 0.5 : 0.6), minA * 0.5, 180); // 물건 크기의 60% 이상이 눈에 띄게 바뀌어야 한다
+      const need = Math.max(m.area * (op === 'recolor' ? 0.5 : 0.42), minA * 0.4, 150); // 물건 크기의 60% 이상이 눈에 띄게 바뀌어야 한다
       if (ms.changed < need || ms.changed > maxA * 1.8) { restore(); continue; }
       for (let y = Math.max(0, ry0 - 10); y < Math.min(H, ry1 + 10); y++) for (let x = Math.max(0, rx0 - 10); x < Math.min(W, rx1 + 10); x++) taken[y * W + x] = 1;
       diffs.push({ x: hx / S, y: hy / S, r: Math.max(24, hr + 14), ring: Math.max(12, Math.min(26, hr + 4)), found: false, op });
