@@ -52,8 +52,14 @@
   .pc.me { border-color: #4f7cff; box-shadow: 0 0 0 3px rgba(79,124,255,.35), 0 6px 16px rgba(40,50,140,.22); }
   .pc.lead { background: linear-gradient(180deg, rgba(255,246,206,.97), rgba(255,214,120,.9)); }
   .pc.empty { opacity: .55; }
-  .pc.team0 { background: linear-gradient(180deg, rgba(200,220,255,.97), rgba(120,160,255,.92)); }
-  .pc.team1 { background: linear-gradient(180deg, rgba(255,214,222,.97), rgba(255,130,150,.92)); }
+  .pc.team0 { background: linear-gradient(180deg, #5b92ff, #2a58d8); border-color: #9fc0ff; box-shadow: 0 0 0 3px #2f6bff, 0 6px 18px rgba(30,70,200,.45); }
+  .pc.team1 { background: linear-gradient(180deg, #ff7189, #d8243f); border-color: #ffb3c0; box-shadow: 0 0 0 3px #ff3155, 0 6px 18px rgba(200,30,60,.45); }
+  .pc.team0 .pname, .pc.team1 .pname { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  .pc.team0 .ai, .pc.team1 .ai { color: rgba(255,255,255,.8); }
+  .pc.team0 .stagew { background: linear-gradient(180deg, #2a4aa8, #142a6e); } .pc.team1 .stagew { background: linear-gradient(180deg, #a82a44, #6e1424); }
+  .pc.team0 .pname::before, .pc.team1 .pname::before { content: '블루'; font-size: 9px; font-weight: 900; background: #fff; border-radius: 5px; padding: 0 4px; margin-right: 3px; }
+  .pc.team0 .pname::before { color: #2a58d8; } .pc.team1 .pname::before { content: '레드'; color: #d8243f; }
+  .pc.me.team0, .pc.me.team1 { outline: 3px solid #ffe14d; outline-offset: 2px; }
   .pc.team0 .scbox { box-shadow: inset 0 2px 6px rgba(0,0,0,.45), 0 0 0 2px #3f7bff; } .pc.team1 .scbox { box-shadow: inset 0 2px 6px rgba(0,0,0,.45), 0 0 0 2px #ff4f6d; }
   .pc .pname { display: flex; align-items: center; justify-content: center; gap: 4px; font-weight: 900; font-size: 13px; color: #2b2457; height: 20px; }
   .pc .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1180,6 +1186,7 @@
     const list = players.slice().sort((a, b) => (a === me) - (b === me));
     list.forEach((p, i) => {
       const x = x0 + (x1 - x0) * Math.min(1, p.foundAll / total), bob = p.done ? -Math.abs(Math.sin(t * 6 + i)) * 4 : 0;
+      if (teamMode) { c.fillStyle = TEAM_COLORS[p.team]; c.beginPath(); c.ellipse(x, y - 2, 11, 4, 0, 0, Math.PI * 2); c.fill(); }
       drawMascot(c, p.avatar, x, y - 14 + bob - (p === me ? 0 : (i % 2) * 3), 24, p.done ? 'clear' : 'idle', t);
       if (p === me) { c.fillStyle = '#4f7cff'; c.beginPath(); c.moveTo(x - 5, y - 40); c.lineTo(x + 5, y - 40); c.lineTo(x, y - 34); c.fill(); }
     });

@@ -130,6 +130,16 @@
   .op.team0 .nm::before { background: #3f7bff; box-shadow: 0 0 6px #3f7bff; } .op.team1 .nm::before { background: #ff4f6d; box-shadow: 0 0 6px #ff4f6d; }
   .op.ally canvas.mas { filter: drop-shadow(0 0 7px rgba(120,200,255,.9)); }
   .op.ally { cursor: default; }
+  .op.team0 .nm, .op.team1 .nm { color: #fff !important; border-radius: 8px; padding: 1px 8px; }
+  .op.team0 .nm { background: #2f6bff; box-shadow: 0 0 10px rgba(47,107,255,.8); } .op.team1 .nm { background: #ff3155; box-shadow: 0 0 10px rgba(255,49,85,.8); }
+  .op.team0 .nm::before, .op.team1 .nm::before { display: none !important; }
+  .op.team0 .sc { color: #4f8dff !important; text-shadow: 0 3px 0 #10307a !important; } .op.team1 .sc { color: #ff2a4a !important; text-shadow: 0 3px 0 #7a0f1c !important; }
+  .op.team0 .cv canvas { box-shadow: 0 0 0 3px #2f6bff, 0 0 20px rgba(47,107,255,.7); } .op.team1 .cv canvas { box-shadow: 0 0 0 3px #ff3155, 0 0 20px rgba(255,49,85,.7); }
+  .op.team0 canvas.mas { filter: drop-shadow(0 0 10px rgba(60,120,255,.95)); } .op.team1 canvas.mas { filter: drop-shadow(0 0 10px rgba(255,60,90,.95)); }
+  .op.team0.target .cv canvas, .op.team1.target .cv canvas { box-shadow: 0 0 0 3px #ffe14d, 0 0 0 7px rgba(255,49,85,.9), 0 0 26px rgba(255,225,77,.8); }
+  .op.team0 .ribbon { background: linear-gradient(90deg, #1f4fd8, #5b92ff) !important; } .op.team1 .ribbon { background: linear-gradient(90deg, #c8102e, #ff6b81) !important; }
+  .op.out.team0 .ribbon, .op.out.team1 .ribbon { background: linear-gradient(90deg, #555, #888, #555) !important; }
+  body.myteam0 canvas#board { box-shadow: 0 0 0 5px #2f6bff, 0 0 34px rgba(47,107,255,.6) !important; } body.myteam1 canvas#board { box-shadow: 0 0 0 5px #ff3155, 0 0 34px rgba(255,49,85,.6) !important; }
   .op.out .cv canvas, .op.out canvas.mas { filter: grayscale(1) brightness(.7); }
   .op.out .ribbon { background: linear-gradient(90deg, #555, #888, #555); }
   .op.out .sc { opacity: .6; }
@@ -418,7 +428,8 @@
     return Math.max(10, Math.round((base + (left <= 10 ? 2000 : 0) + (left <= 5 ? 2000 : 0)) / 10) * 10);
   }
   // 덩어리 점수: 개수마다 십의 자리까지 다른 값 (2개 40 · 5개 310 · 10개 1,420 · 20개 6,550)
-  const groupScore = (n) => (n < 2 ? 0 : Math.floor(Math.pow(n, 2.2) * 0.9) * 10);
+  // 16개부터 아주 조금씩 깎아서 20·25·30개 같은 큰 덩어리 점수를 살짝 낮춘다 (20개 6,220 · 25개 9,630 · 30개 13,580)
+  const groupScore = (n) => (n < 2 ? 0 : Math.floor(Math.pow(n, 2.2) * 0.9 * (1 - 0.15 * Math.min(1, Math.max(0, n - 15) / 15))) * 10);
   // 오리지널 캐릭터 6종 (POP ARENA 전용 디자인)
   // 오리지널 캐릭터 8종: 외계인과 동물들
   const MASCOTS = [
@@ -1724,6 +1735,7 @@
     mine.innerHTML = '<canvas id="meBig" width="360" height="360"></canvas><div class="me-name"></div>';
     mine.querySelector('.me-name').textContent = (teamMode ? TEAM_NAMES[me.team] + ' · ' : '') + (me.name || '나') + ' · ' + MASCOTS[me.avatar].name;
     if (teamMode) mine.querySelector('.me-name').style.background = TEAM_COLORS[me.team];
+    document.body.classList.toggle('myteam0', teamMode && me.team === 0); document.body.classList.toggle('myteam1', teamMode && me.team === 1);
     $('teamChip').style.display = teamMode ? '' : 'none';
     R.appendChild(mine);
   }
@@ -1885,7 +1897,7 @@
   $('goSkip').addEventListener('click', () => { if (mode === 'ai') arcadeEnd(); });
   $('segTeam').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('segTeam').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); settings.team = b.dataset.v === '1'; }));
   $('nick').value = settings.nick;
-  $('groupTable').innerHTML = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 25].map((n) => '<div>' + n + '개<b>' + groupScore(n).toLocaleString() + '</b></div>').join('');
+  $('groupTable').innerHTML = [2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 22, 25, 30].map((n) => '<div>' + n + '개<b>' + groupScore(n).toLocaleString() + '</b></div>').join('');
   $('bonusTable').innerHTML = Array.from({ length: 36 }, (_, n) => '<div' + (n <= 10 ? ' class="hot"' : '') + '>' + n + '개<b>' + finishBonus(n).toLocaleString() + '</b></div>').join('') + '<div>36+<b>0</b></div>';
   for (const [type, def] of Object.entries(ITEMS)) {
     const d = document.createElement('div'), cv = document.createElement('canvas');
