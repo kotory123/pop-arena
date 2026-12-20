@@ -540,15 +540,17 @@
   // 2) 그 덩어리만: 색 바꾸기 · 지우기 · 옆에 하나 더 붙이기(개수 변화) · 크게/작게(모양 변화)
   // 3) 바뀐 픽셀이 충분히 많고(힌트 보면 바로 납득), 너무 크지 않은 것만 쓴다
   // 사진 한 장 → (원본, 바뀐 그림, 차이 5군데). 무거운 계산은 백그라운드 작업자(Worker)에서 해서 화면이 멈추지 않는다
-  async function photoStage(img, seed, level, prio, loose) {
+  async function photoStage(img, seed, level, prio, loose, avoid, flip) {
     const W = IW * S, H = IH * S;
     const A = document.createElement('canvas'); A.width = W; A.height = H;
     const ca = A.getContext('2d');
     const k = Math.max(W / img.width, H / img.height), dw = img.width * k, dh = img.height * k;
+    if (flip) { ca.translate(W, 0); ca.scale(-1, 1); } // 다시 쓰는 사진은 좌우를 뒤집어 새 느낌으로
     ca.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    ca.setTransform(1, 0, 0, 1, 0, 0);
     let srcData;
     try { srcData = ca.getImageData(0, 0, W, H); } catch (e) { return null; } // 외부 사진이 막히면 대체
-    const r = await runDiff(srcData.data, W, H, seed, level, prio || 0, loose);
+    const r = await runDiff(srcData.data, W, H, seed, level, prio || 0, loose, avoid);
     if (!r) return null;
     const B = document.createElement('canvas'); B.width = W; B.height = H;
     B.getContext('2d').putImageData(new ImageData(r.D, W, H), 0, 0);
@@ -575,8 +577,8 @@
     return workers;
   }
   function pump() { wq.sort((a, b) => a.prio - b.prio); for (const w of workers) { if (w.busy || !wq.length) continue; const job = wq.shift(); w.busy = true; w.job = job; jobs.set(job.id, job.done); w.postMessage(job.msg); } }
-  function runDiff(O, W, H, seed, level, prio, loose) {
-    const C = loose ? { ...DIFF_CONST, loose: true } : DIFF_CONST;
+  function runDiff(O, W, H, seed, level, prio, loose, avoid) {
+    const C = (loose || avoid) ? { ...DIFF_CONST, loose: !!loose, avoid: avoid || null } : DIFF_CONST;
     const ws = makeWorkers();
     if (!ws.length) return new Promise((res) => setTimeout(() => res(diffCompute(new Uint8ClampedArray(O), W, H, seed, level, C)), 0));
     return new Promise((res) => { const id = ++jobId, copy = new Uint8ClampedArray(O); wq.push({ id, prio: prio || 0, done: res, copy, msg: { id, O: copy.buffer, W, H, seed, level, C } }); pump(); });
@@ -589,6 +591,11 @@
     const D = new Uint8ClampedArray(O); // 바뀐 그림
     const rng = mulberry32(seed ^ 0x51ed27), R = (a, b) => a + rng() * (b - a), I = (n) => Math.floor(rng() * n);
     const diffs = [], taken = new Uint8Array(W * H);
+    // 같은 사진을 다시 쓸 때: 지난번에 바꾼 자리 근처는 이번엔 건드리지 않는다
+    if (C.avoid) for (const [ax, ay, ar] of C.avoid) {
+      const R0 = (ar + 30) * S, cxp = ax * S, cyp = ay * S;
+      for (let y = Math.max(0, Math.floor(cyp - R0)); y < Math.min(H, cyp + R0); y++) for (let x = Math.max(0, Math.floor(cxp - R0)); x < Math.min(W, cxp + R0); x++) if ((x - cxp) ** 2 + (y - cyp) ** 2 < R0 * R0) taken[y * W + x] = 1;
+    }
     // 덩어리 크기(실제 픽셀, S=2 기준): 판이 뒤로 갈수록 작은 물건
     // 사진이 얼마나 복잡한지(숲·벽돌처럼 잔무늬 가득 vs 컵 하나 놓인 단순한 사진) 재서 기준을 다르게:
     // 복잡한 사진일수록 더 크고 더 또렷한 차이만 쓴다 (작은 차이는 무늬에 묻혀 힌트를 봐도 안 보이니까)
@@ -914,7 +921,7 @@
   function localCands(seed, n) {
     const avoid = new Set(seenList()), used = new Set(), r = mulberry32(seed ^ 0x9e3779b9), out = [];
     for (let i = 0; i < n; i++) {
-      const per = i === 0 ? 30 : 14, list = [];
+      const per = i === 0 ? 30 : 22, list = [];
       for (let g = 0; list.length < per && g < 30000; g++) { const id = Math.floor(r() * 1085); if (used.has(id) || (avoid.has(id) && g < 20000)) continue; used.add(id); list.push(id); }
       out.push(list);
     }
@@ -941,6 +948,16 @@
             st = await photoStage(img, s + r, lv, i); // 너무 복잡하거나 흐린 사진은 여기서 걸러져 다음 후보로
             if (st) markSeen(list[r]);
           }
+          // 후보를 다 못 쓰면: 이미 준비된 다른 판 사진을 좌우로 뒤집고, 지난번과 다른 곳을 바꿔서 다시 쓴다 (똑같은 그림 반복 X)
+          for (let wait = 0, tries = 0; !st && wait < 80 && tries < 8; wait++) {
+            const ready = stages.map((x, k) => [x, k]).filter(([x, k]) => x && x.kind === 'photo' && k !== i && !x.reused && !x.copy);
+            if (!ready.length) { await new Promise((res) => setTimeout(res, 500)); continue; }
+            ready.sort((a, b) => (a[0].reuseCount || 0) - (b[0].reuseCount || 0));
+            const base = ready[tries % ready.length][0]; base.reuseCount = (base.reuseCount || 0) + 1; tries++;
+            const flip = base.reuseCount % 2 === 1, avoid = base.diffs.map((d) => [flip ? IW - d.x : d.x, d.y, d.r]);
+            st = await photoStage(base.A, s + 777 * base.reuseCount + tries, Math.max(0, lv - 1), i, false, avoid, flip);
+            if (st) st.reused = true;
+          }
         }
       }
       // 바깥 사진이 막혔거나 차이를 못 만들면: 저작권 없는 내장 실제 사진
@@ -958,7 +975,7 @@
   function stageOrFallback(i, st) {
     if (st) return st;
     const any = stages.find(Boolean); if (!any) return null;
-    return { kind: any.kind, A: any.A, B: any.B, diffs: any.diffs.map((d) => ({ ...d, found: false })) };
+    return { kind: any.kind, A: any.A, B: any.B, copy: true, diffs: any.diffs.map((d) => ({ ...d, found: false })) };
   }
   function whenStage(i, fn) {
     if (stages[i]) { fn(); return; }

@@ -15,7 +15,7 @@ const recentPics = [];
 function pickCands(n) {
   const avoid = new Set(recentPics), used = new Set(), out = [];
   for (let i = 0; i < n; i++) {
-    const per = i === 0 ? 30 : 14, list = [];
+    const per = i === 0 ? 30 : 22, list = [];
     for (let g = 0; list.length < per && g < 30000; g++) { const id = Math.floor(Math.random() * 1085); if (used.has(id) || (avoid.has(id) && g < 20000)) continue; used.add(id); list.push(id); }
     out.push(list); recentPics.push(...list.slice(0, 3));
   }
